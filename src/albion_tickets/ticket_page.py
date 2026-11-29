@@ -17,7 +17,7 @@ PDFKit gives each fixture as a block that starts with its date line:
 import re
 import subprocess
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from . import venues
@@ -59,6 +59,7 @@ _DATE_LINE = re.compile(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+\d{1,2}(st|nd|r
 _TIME_LINE = re.compile(r"^\d{1,2}[:.]\d{2}\s*(am|pm)$", re.I)
 _REPEATED = re.compile(r"^(.+?)(?:\s+\1)+$")
 _ON_SALE = re.compile(r"^On (?:General )?Sale\b", re.I | re.M)
+_RECENT = timedelta(days=60)  # how far back a page's date may lie
 _FOOTER = re.compile(r"^Company Details\b|^©")
 
 
@@ -104,7 +105,11 @@ def parse_ticket_page(text: str, today: date, source: str) -> PageResult:
         block = lines[start:end]
         footer = next((i for i, l in enumerate(block) if _FOOTER.search(l)), None)
         block = block[:footer] if footer is not None else block
-        day = parse_day_date(block[0], before=None, after=today)
+        # A page saved or imported late can still list a match just played:
+        # read forwards first, then the last few weeks, so it isn't pushed
+        # into next year (where its weekday no longer fits).
+        day = (parse_day_date(block[0], before=None, after=today)
+               or parse_day_date(block[0], before=None, after=today - _RECENT))
         # The heading and the time come in either order, sometimes with a
         # "TICKET INFORMATION" line between them; the competition follows both.
         top = block[1:5]

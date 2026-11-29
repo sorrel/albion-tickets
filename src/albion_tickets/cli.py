@@ -12,7 +12,7 @@ from pathlib import Path
 
 import click
 
-from . import config
+from . import config, news_updates
 from .calendar_app import CalendarError, Change, MacCalendar
 from .calendar_app import remove as remove_event
 from .display import dim, table, title, when
@@ -288,7 +288,8 @@ def _read_page(f: Path, i: int, of: int, now: datetime, progress) -> PageResult:
 
 
 def _imported_row(m: Match, state: State, now: datetime) -> list[str]:
-    """Your sale, match, kick-off, and a note on where it stands."""
+    """Your sale, match, kick-off (the club's news beats the page), and a note on where it stands."""
+    m = news_updates.with_news(m, state.matches.get(m.key), None)
     outcome = decide(m, state.points, now, None) if m.stages and not season_ticket(m) else None
     if season_ticket(m):
         note = "season ticket"

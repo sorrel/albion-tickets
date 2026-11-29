@@ -61,8 +61,10 @@ def fixture_only(state: State, m: Match, now: datetime, report: Report) -> list[
     """Record a saved-page match whose sales don't concern the user: its fixture alone.
 
     A home league game (the season ticket covers it), or a match with no sale
-    dates on the page (sold out, on sale now, or none yet).
+    dates on the page (sold out, on sale now, or none yet). The club's news
+    beats the page, which can lag behind a moved kick-off.
     """
+    m = news_updates.with_news(m, state.matches.get(m.key), None)
     changes = observe(state, m, None, now)
     if season_ticket(m):
         kind, sold_out = SEASON_TICKET, None

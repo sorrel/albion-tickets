@@ -338,6 +338,16 @@ def test_home_page_heading_before_time_and_every_match_imported(state_path):
     assert not [n for n in cal.events.values() if "premier-league" in n.key and not n.key.startswith("fixture:")]
 
 
+def test_a_match_just_played_is_read_as_played_not_as_not_a_match(state_path):
+    # Imported three days after Craiova: "Thu 26 Nov" must stay 2026 (in 2027 it is a Friday).
+    later = datetime(2026, 11, 29, 12, 0, tzinfo=TZ)
+    r = parse_ticket_page(HOME, later.date(), "saved page")
+    assert r.skipped == []
+    assert r.matches[0].kickoff == datetime(2026, 11, 26, 17, 45, tzinfo=TZ)
+    report = run_import(FakeCalendar(), [r], state_path, later, dry_run=True)
+    assert "Universitatea Craiova (H): already played" in report.skipped
+
+
 def test_cup_tie_with_tickets_in_hand_keeps_its_fixture(env, tmp_path, monkeypatch):
     monkeypatch.setattr(cli_mod, "pdf_text", lambda path: HOME)
     pdf = tmp_path / "Home.pdf"

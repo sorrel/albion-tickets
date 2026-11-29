@@ -376,3 +376,25 @@ def test_cup_ties_to_come_fa_cup_and_conference_knockouts(state_path):
     assert "2026-27-tbc-a-fa-cup" not in state.matches and "2026-27-wrexham-a-fa-cup" in state.matches
     titles = [n.title for n in cal.events.values() if n.key.startswith("fixture:")]
     assert "⚽ TBC v Albion" not in titles and titles.count("⚽ Wrexham v Albion") == 1
+
+
+def test_fixture_news_beats_a_saved_page_that_has_not_caught_up(state_path):
+    # Fixture News moved Man City to 8pm; the ticket site's page still says 3pm.
+    run_import(FakeCalendar(), [parse_ticket_page(HOME, date(2026, 11, 13), "saved page")],
+               state_path, NOW, dry_run=False)
+    key, eight = "2026-27-manchester-city-h-premier-league", "2027-01-23T20:00:00+00:00"
+    state = load(state_path)
+    state.matches[key].kickoffs.append((eight, "2026-11-19T13:00:00+00:00"))
+    state.matches[key].news = {"published": "2026-11-19", "kickoff": eight, "confirmed": "yes", "url": "news"}
+    save(state, state_path)
+    later = datetime(2026, 11, 29, 12, 0, tzinfo=TZ)
+    page = parse_ticket_page(HOME, later.date(), "saved page")
+    assert next(m for m in page.matches if m.key == key).kickoff.hour == 15  # the stale page
+    cal = FakeCalendar()
+    report = run_import(cal, [page], state_path, later, dry_run=False)
+    assert report.changes == []
+    assert load(state_path).matches[key].kickoff_iso == eight
+    assert not [n for n in cal.events.values() if n.key.startswith("kickoff_moved:")]
+    assert next(n for n in cal.events.values() if n.key == f"fixture:{key}").start.isoformat() == eight
+    city = next(m for m in page.matches if m.key == key)
+    assert cli_mod._imported_row(city, load(state_path), later)[2] == "Sat 23 Jan 20:00"

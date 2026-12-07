@@ -106,6 +106,7 @@ def _cli(tmp_path, monkeypatch, *args):
     monkeypatch.setenv("ALBION_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(cli_mod, "make_calendar", FakeCalendar)
     monkeypatch.setattr(cli_mod, "make_fetcher", lambda: Fetcher(pages()))
+    monkeypatch.setattr(cli_mod, "_now", lambda: NOW)  # the fixture pages are dated; the real clock ages them out
     save(State(points=184), tmp_path / "state.json")
     return CliRunner().invoke(cli_mod.cli, ["check", *args])
 

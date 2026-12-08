@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import config, news_updates
 from .calendar_app import Calendar
-from .discover import FIXTURE_NEWS, TICKET_NEWS, article_count, articles
+from .discover import FIXTURE_NEWS, TICKET_NEWS, ArticleRef, article_count, articles, draw_articles
 from .fetch import FetchResult
 from .model import url_slug
 from .notices import Notice, alert, check_this, import_reminder
@@ -66,7 +66,7 @@ def run_check(cal: Calendar, fetcher: Fetcher, state_path: Path, now: datetime, 
 
 
 def _discover(state: State, fetcher: Fetcher, report: Report) -> None:
-    """Add the listing's Ticket and Fixture News articles not yet known."""
+    """Add the listing's Ticket and Fixture News articles, and cup draws however filed, not yet known."""
     for path in config.LISTING_PATHS:
         res = fetcher(config.BASE_URL + path)
         if not res.ok:
@@ -76,8 +76,14 @@ def _discover(state: State, fetcher: Fetcher, report: Report) -> None:
         else:
             for category, kind in ((TICKET_NEWS, "ticket"), (FIXTURE_NEWS, "fixture")):
                 for ref in articles(res.body, category):
-                    state.articles.setdefault(ref.url, {"title": ref.title, "published": ref.published.isoformat(),
-                                                        "matches": [], "kind": kind})
+                    _remember(state, ref, kind)
+            for ref in draw_articles(res.body):
+                _remember(state, ref, "fixture")
+
+
+def _remember(state: State, ref: ArticleRef, kind: str) -> None:
+    state.articles.setdefault(ref.url, {"title": ref.title, "published": ref.published.isoformat(),
+                                        "matches": [], "kind": kind})
 
 
 def _due(url: str, info: dict, state: State, now: datetime) -> bool:

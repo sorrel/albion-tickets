@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Literal
 
-from .dates import DATE_RE, at_london, parse_day_date, parse_time
+from .dates import BARE_DATE_RE, DATE_RE, at_london, parse_bare_date, parse_day_date, parse_time
 from .parse_article import competition, heading
 from .ticket_page import ALIASES, canonical
 
@@ -33,6 +33,9 @@ _NEW_DATE = re.compile(r"\b(will now|now (?:take|be) |rearranged for|moved to|pu
                        r"new date (?:is|of)|instead)\b", re.I)
 _DRAW = re.compile(r"\b(draw|drawn)\b", re.I)
 _PROVISIONAL = re.compile(r"\b(around|weekend of|week commencing|w/c|provisional(?:ly)?)\b", re.I)
+# "Albion will be away to Fulham in the third round", "drawn at home to Wrexham".
+_PROSE_TIE = re.compile(r"\b(away|at home|home)\s+(?:to|against)\s+(.+?)(?=\s+(?:in|on|at|for|with)\b|[.,;]|$)",
+                        re.I)
 _LEG = re.compile(r"\b(first|second) leg\b", re.I)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 
@@ -148,7 +151,7 @@ def _draws(parts: list[str], title: str, text: str, published: date) -> list[Dra
     comp = competition(title + "\n" + text)
     if comp == "Premier League":
         return []
-    tie = next((h for h in (heading(p.rstrip("."), "") for p in parts) if h), None)
+    tie = next((h for h in (heading(p.rstrip("."), "") for p in parts) if h), None) or _prose_tie([title, *parts])
     if tie is None:
         return []
     opponent, home = canonical(tie[0]), tie[1]
@@ -163,7 +166,19 @@ def _draws(parts: list[str], title: str, text: str, published: date) -> list[Dra
         return draws
     dated = next((p for p in parts if DATE_RE.search(p)), None)
     kickoff, time_given = _when(dated, published) if dated else (None, False)
+    if dated is None and (dated := next((p for p in parts if BARE_DATE_RE.search(p)), None)):
+        day = parse_bare_date(dated, published)  # "the weekend of 9 January": no weekday to check it against
+        kickoff = at_london(day, parse_time("")[0]) if day else None
     if kickoff is not None and not time_given:
         kickoff = kickoff.replace(hour=15, minute=0)  # a placeholder until the ticket news says
     confirmed = dated is not None and not _PROVISIONAL.search(dated)
     return [Draw(opponent, home, comp, kickoff, confirmed, time_given, dated or "")]
+
+
+def _prose_tie(lines: list[str]) -> tuple[str, bool] | None:
+    """(opponent, home) from a sentence such as "Albion will be away to Fulham"."""
+    for line in lines:
+        m = _PROSE_TIE.search(line)
+        if m and m.group(2)[:1].isupper():
+            return m.group(2).strip(), m.group(1).lower() != "away"
+    return None

@@ -69,5 +69,8 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   (same club and end; nearest date when unsure, else "check this") and records
   it in `MatchRecord.news`, which beats any older source (`with_news`). Read
   about daily for a week; draws create matches with `source: draw`.
+  Cup draws are read whatever the category (`discover.draw_articles`): the
+  2026-27 FA Cup third-round draw was filed as "Club news", told in prose
+  ("away to Fulham") with a weekend date and no weekday.
 - Each check also rebuilds the fixture event of every tracked match it didn't
   read (`records.refresh_fixtures`), so a change in how events look reaches all.

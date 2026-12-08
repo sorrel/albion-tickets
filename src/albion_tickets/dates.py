@@ -13,6 +13,11 @@ DATE_RE = re.compile(
     r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b",
     re.IGNORECASE,
 )
+# "9 January 2027", "13 February": no weekday, as a cup draw's provisional weekend is written.
+BARE_DATE_RE = re.compile(
+    r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?:,?\s+(\d{4}))?",
+    re.IGNORECASE,
+)
 _TIME_RE = re.compile(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b", re.IGNORECASE)
 
 
@@ -41,6 +46,23 @@ def parse_day_date(text: str, before: date | None, after: date | None) -> date |
     if chosen is None or chosen.weekday() != weekday:
         return None
     return chosen
+
+
+def parse_bare_date(text: str, after: date) -> date | None:
+    """'9 January 2027' → that date; '13 February' → the first on or after `after`."""
+    m = BARE_DATE_RE.search(text)
+    if not m:
+        return None
+    day, month = int(m.group(1)), _MONTHS[m.group(2)[:3].lower()]
+    years = [int(m.group(3))] if m.group(3) else [after.year, after.year + 1]
+    for year in years:
+        try:
+            d = date(year, month, day)
+        except ValueError:
+            return None
+        if m.group(3) or d >= after:
+            return d
+    return None
 
 
 def parse_time(text: str) -> tuple[time, bool]:

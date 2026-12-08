@@ -35,10 +35,10 @@ def article(slug: str, title: str, published: str, *paragraphs: str) -> str:
             f'content:[{nodes}]}}}};</script>')
 
 
-def listing(*items: tuple[str, str, str]) -> str:
-    """The all-news listing holding these (slug, title, published) Fixture News items."""
+def listing(*items: tuple[str, str, str], category: str = "Fixture News") -> str:
+    """The all-news listing holding these (slug, title, published) items, all in one category."""
     return "".join(f'<script>b{i}.name="{t}";b{i}.slug="{s}";b{i}.mediaType="Article";'
-                   f'b{i}.publishDateTime="{p}";b{i}.categories=[{{name:"Fixture News"}}];</script>'
+                   f'b{i}.publishDateTime="{p}";b{i}.categories=[{{name:"{category}"}}];</script>'
                    for i, (s, t, p) in enumerate(items))
 
 
@@ -52,9 +52,9 @@ class Fetcher:
         return FetchResult(200, body, url, None) if body else FetchResult(404, "", url, "HTTPError 404")
 
 
-def pages(*articles: tuple[str, str, str, str]) -> dict[str, str]:
+def pages(*articles: tuple[str, str, str, str], category: str = "Fixture News") -> dict[str, str]:
     """A listing plus each (slug, title, published, html) article."""
-    return {BASE_URL + "/all-latest-news": listing(*[(s, t, p) for s, t, p, _ in articles]),
+    return {BASE_URL + "/all-latest-news": listing(*[(s, t, p) for s, t, p, _ in articles], category=category),
             **{ART + s: html for s, _, _, html in articles}}
 
 
@@ -101,6 +101,28 @@ def test_reads_the_real_articles():
                  []).draws
     assert (tie.opponent, tie.home, tie.competition, tie.date_confirmed) == ("Manchester United", False, "FA Cup", False)
     assert tie.kickoff == datetime(2026, 1, 10, 15, tzinfo=TZ)
+
+
+# The club's own words for the 2026-27 third-round draw (7 December 2026): no
+# "Fulham v Brighton & Hove Albion" line, and a weekend date with no weekday.
+FULHAM_DRAW_TEXT = ("Albion will be away to Fulham in the third round of the Emirates FA Cup.",
+                    "The tie at Craven Cottage will take place on the weekend of 9 January 2027.",
+                    "Ticket information will be confirmed soon.")
+FULHAM_DRAW_TITLE = "Albion drawn away to Fulham in Emirates FA Cup"
+
+
+def test_a_draw_told_in_prose_with_a_weekend_and_no_weekday():
+    [tie] = read("\n".join(FULHAM_DRAW_TEXT), FULHAM_DRAW_TITLE, date(2026, 12, 7), ["Fulham"]).draws
+    assert (tie.opponent, tie.home, tie.competition) == ("Fulham", False, "FA Cup")
+    assert tie.kickoff == datetime(2027, 1, 9, 15, tzinfo=TZ)
+    assert not tie.date_confirmed and not tie.time_given
+
+
+def test_a_home_draw_in_prose_without_a_year():
+    text = "Albion will be at home to Wrexham in the fourth round of the Emirates FA Cup.\n" \
+           "Ties will be played on the weekend of 13 February."
+    [tie] = read(text, "Albion drawn at home to Wrexham", date(2027, 1, 12), []).draws
+    assert (tie.opponent, tie.home, tie.kickoff) == ("Wrexham", True, datetime(2027, 2, 13, 15, tzinfo=TZ))
 
 
 def test_postponed_names_the_old_date_and_new_date_wording_is_a_move():
@@ -173,6 +195,28 @@ def test_a_cup_draw_adds_the_tie(state_path):
     assert tie.start == datetime(2026, 1, 10, 15, tzinfo=TZ) and tie.location.startswith("Old Trafford")
     assert any(n.title.startswith("⚠️ New FA Cup tie: Manchester United v Albion") for n in cal.events.values())
     assert any(c.startswith("New FA Cup tie") for c in report.changes)
+
+
+def test_a_cup_draw_filed_as_club_news_is_found(state_path):
+    tracked(state_path, FULHAM)  # the league game at Fulham must stay as it is
+    cal = FakeCalendar()
+    slug = "emirates-fa-cup-third-round-draw-information"
+    draw = (slug, FULHAM_DRAW_TITLE, "2026-12-07T18:55+00:00",
+            article(slug, FULHAM_DRAW_TITLE, "2026-12-07T18:55+00:00", *FULHAM_DRAW_TEXT))
+    run_check(cal, Fetcher(pages(draw, category="Club news")), state_path, datetime(2026, 12, 8, 9, tzinfo=TZ), False)
+    tie = fixtures(cal)["fixture:2026-27-fulham-a-fa-cup"]
+    assert tie.title == "⚽ Fulham v Albion (date not confirmed)"
+    assert tie.start == datetime(2027, 1, 9, 15, tzinfo=TZ)
+    assert fixtures(cal)["fixture:2026-27-fulham-a-premier-league"].start == datetime(2026, 12, 26, 15, tzinfo=TZ)
+
+
+def test_other_club_news_and_drawn_matches_are_not_read(state_path):
+    other = [("monaco-travel-information", "Monaco travel information", "2026-12-08T10:00+00:00", ""),
+             ("albion-draw", "Matchday Live: Reaction after Albion draw 0-0 at Nottingham Forest",
+              "2026-12-05T16:00+00:00", "")]
+    fetch = Fetcher(pages(*other, category="Club news"))
+    run_check(FakeCalendar(), fetch, state_path, datetime(2026, 12, 8, 9, tzinfo=TZ), dry_run=False)
+    assert fetch.urls == [BASE_URL + "/all-latest-news"]
 
 
 def test_an_unclear_sentence_asks_rather_than_guesses(state_path):

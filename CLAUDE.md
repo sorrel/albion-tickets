@@ -35,7 +35,7 @@ English, feature branches only.
 `fetch` → `discover` (Ticket and Fixture News in the all-news listing) →
 `parse_article`/`parse_stages`/`dates` (article → `Match`) → `rules`
 (`Outcome`) → `records` (match → record + notices) → `notices` → `sync` →
-`calendar_app`. `run.py` wires the check, `importing.py` saved pages; `cli.py`
+`calendar_app`; `fixtures_page` corrects the records in between. `run.py` wires the check, `importing.py` saved pages; `cli.py`
 holds only commands, with `upcoming.py` and `history.py` rendering and
 `display.py` the shared table and date helpers. `model.py` defines keys,
 seasons and slugs once (`match_key`, `season_of`, `url_slug`).
@@ -72,5 +72,14 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   Cup draws are read whatever the category (`discover.draw_articles`): the
   2026-27 FA Cup third-round draw was filed as "Club news", told in prose
   ("away to Fulham") with a weekend date and no weekday.
+- **Fixtures page:** `fixtures_page` reads `/fixtures-first-team-men` on every
+  check, after the articles: it confirms cup dates, corrects kick-offs and adds
+  cup ties no article gave (league games still come from the ticket pages). It
+  beats every source except an article under a week old; when those disagree the
+  article's time stays and a "check this" (`check:fixtures:…`, first seen in
+  `state.page_checks`) asks. Its `IsTBA` is "false" even for matches months
+  ahead, so it never proves a time is final. Saved ticket pages can show a
+  European away game in local time (Panathinaikos, 10pm for 8pm); this corrects
+  it. Tests have the page off (`conftest.py`) unless they turn it on.
 - Each check also rebuilds the fixture event of every tracked match it didn't
   read (`records.refresh_fixtures`), so a change in how events look reaches all.

@@ -43,6 +43,10 @@ reminders; home league games, covered by the season ticket, get just their
 fixture, so the calendar has every match. The club's news takes over each
 match once it covers it, and Fixture News moves any of them.
 
+Each check also reads the club's fixtures page, which confirms cup dates and
+corrects kick-offs that never get an article. If it disagrees with an article
+from the last week, you get a "check this" instead of a guess.
+
 Your points and history stay in `data/` on your Mac, with a daily copy in
 `data/backups/`.
 

@@ -42,3 +42,12 @@ The main site does **not** state the stage a match sold out at, and "Wheelchair
 Only" appears only on the ticket site. Sold-out news exists only as articles
 such as "Newcastle United sold out – ticket exchange now open" (a home match).
 So the exchange rule will mostly fall back to "check this".
+
+## Fixtures page (added 15 December 2026)
+
+- `/fixtures-first-team-men` lists every match still to come (25 that day),
+  in all competitions, as `{Round:…,Timestamp:"…Z",IsTBA:…,HomeTeam:…}`
+  objects in the embedded data. Times are UTC. `/fixtures` has none of this.
+- It had the FA Cup tie at Fulham (Sat 9 January, 3pm) when no club article
+  did, and Panathinaikos at 8pm UK time where the saved ticket page said 10pm.
+- `IsTBA` was "false" for all 25, May included: not proof that a time is final.

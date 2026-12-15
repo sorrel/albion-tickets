@@ -75,6 +75,7 @@ def test_cli_check_progress_flag_prints_steps(tmp_path, monkeypatch):
     monkeypatch.setenv("ALBION_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(cli_mod, "make_calendar", FakeCalendar)
     monkeypatch.setattr(cli_mod, "make_fetcher", lambda: Fetcher(pages()))
+    monkeypatch.setattr(cli_mod, "_now", lambda: NOW)  # the saved articles are read for a month only
     save(State(points=184), tmp_path / "state.json")
     r = CliRunner().invoke(cli_mod.cli, ["check", "--dry-run", "--progress"])
     assert "Reading article 1/" in r.stderr
@@ -85,6 +86,7 @@ def test_cli_check_quiet_by_default_when_not_a_terminal(tmp_path, monkeypatch):
     monkeypatch.setenv("ALBION_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(cli_mod, "make_calendar", FakeCalendar)
     monkeypatch.setattr(cli_mod, "make_fetcher", lambda: Fetcher(pages()))
+    monkeypatch.setattr(cli_mod, "_now", lambda: NOW)  # the saved articles are read for a month only
     save(State(points=184), tmp_path / "state.json")
     r = CliRunner().invoke(cli_mod.cli, ["check", "--dry-run"])
     assert "Reading article" not in r.stderr
@@ -106,6 +108,7 @@ def _cli(tmp_path, monkeypatch, *args):
     monkeypatch.setenv("ALBION_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(cli_mod, "make_calendar", FakeCalendar)
     monkeypatch.setattr(cli_mod, "make_fetcher", lambda: Fetcher(pages()))
+    monkeypatch.setattr(cli_mod, "_now", lambda: NOW)  # the saved articles are read for a month only
     monkeypatch.setattr(cli_mod, "_now", lambda: NOW)  # the fixture pages are dated; the real clock ages them out
     save(State(points=184), tmp_path / "state.json")
     return CliRunner().invoke(cli_mod.cli, ["check", *args])

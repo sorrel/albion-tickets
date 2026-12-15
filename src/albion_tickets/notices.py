@@ -99,7 +99,7 @@ def fixture(m: Match) -> list[Notice]:
     if m.kickoff is None:
         return []
     return [Notice(f"fixture:{m.key}", f"⚽ {fixture_name(m)}{fixture_suffix(m)}",
-                   m.kickoff, m.kickoff + timedelta(hours=2), [], m.url)]
+                   m.kickoff, m.kickoff + timedelta(hours=2), [], f"{m.url}\n{m.note}" if m.note else m.url)]
 
 
 def _where(m: Match) -> str:

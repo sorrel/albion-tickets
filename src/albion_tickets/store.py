@@ -88,6 +88,8 @@ class State:
     last_import: str | None = None  # when saved ticket pages were last imported (for the reminder)
     have_tickets: set[str] = field(default_factory=set)  # match keys: no sale reminders for these
     venues: dict[str, str] = field(default_factory=dict)  # opponent → ground, learnt from saved pages
+    page_checks: dict[str, str] = field(default_factory=dict)  # open fixtures-page "check this" keys → first seen
+
 
 def by_season(state: State) -> dict[str, list[MatchRecord]]:
     """Each season's records ('2026-27': […]), in kick-off order."""
@@ -133,6 +135,7 @@ def load(path: Path) -> State:
             last_import=raw.get("last_import"),
             have_tickets=set(raw.get("have_tickets", [])),
             venues=raw.get("venues", {}),
+            page_checks=raw.get("page_checks", {}),
         )
     except (ValueError, TypeError, AttributeError) as exc:
         raise StateError(f"{path} is unreadable ({exc}); fix or move it aside — not resetting") from exc
@@ -176,6 +179,7 @@ def save(state: State, path: Path, today: date | None = None) -> None:
         "last_import": state.last_import,
         "have_tickets": sorted(state.have_tickets),
         "venues": state.venues,
+        "page_checks": state.page_checks,
     }
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=1, sort_keys=True))

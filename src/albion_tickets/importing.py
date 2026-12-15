@@ -56,7 +56,7 @@ def _import(state: State, m: Match, now: datetime, report: Report, retired: set[
         rename(state, existing, m.key)
         retired.add(existing)
     if m.stages and not season_ticket(m):
-        found = match_notices(state, m, now, report, now.date())
+        found = match_notices(state, m, now, report)  # no date: the club's news beats a page that may lag
         state.matches[m.key].summary["source"] = "import"
     else:  # season ticket, sold out, or no dates yet: the fixture alone, never a "check this"
         found = fixture_only(state, m, now, report)

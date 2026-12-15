@@ -11,6 +11,7 @@ REQUEST_PAUSE_S = 2
 
 # Set from the source recon (docs/superpowers/notes/2026-11-13-source-recon.md).
 LISTING_PATHS: list[str] = ["/all-latest-news"]
+FIXTURES_PATH: str | None = "/fixtures-first-team-men"
 
 TZ = ZoneInfo("Europe/London")
 CALENDAR_NAME = "Albion tickets"

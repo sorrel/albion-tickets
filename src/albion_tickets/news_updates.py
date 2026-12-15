@@ -36,13 +36,13 @@ def with_news(m: Match, rec: MatchRecord | None, published: date | None) -> Matc
     if news.get("postponed"):
         return replace(m, postponed=True)
     return replace(m, kickoff=datetime.fromisoformat(news["kickoff"]), kickoff_confirmed=bool(news.get("confirmed")),
-                   postponed=False)
+                   postponed=False, note=news.get("note", ""))
 
 
 def apply(state: State, url: str, info: dict, text: str, now: datetime, changes: list[str]) -> list[Notice]:
     """Record what one article says; returns its alerts (and a "check this" if unsure)."""
     published = date.fromisoformat(info["published"])
-    tracked = {k: r for k, r in state.matches.items() if _upcoming(r, now)}
+    tracked = {k: r for k, r in state.matches.items() if upcoming(r, now)}
     known = sorted({r.summary["opponent"] for r in tracked.values() if r.summary.get("opponent")})
     news = fixture_news.read(text, info.get("title", ""), published, known)
     out: list[Notice] = []
@@ -50,11 +50,11 @@ def apply(state: State, url: str, info: dict, text: str, now: datetime, changes:
     for mv in news.moves:
         key = _match_for(mv, tracked)
         if key is not None:
-            out.extend(_record_move(state.matches[key], key, mv, published, url, now, changes))
+            out.extend(record_move(state.matches[key], key, mv, published, url, now, changes))
         elif mv.side is None:  # a tracked club, but which match? ask rather than guess
             unsure.append(mv.sentence)
     for tie in news.draws:
-        out.extend(_add_tie(state, tie, published, url, now, changes))
+        out.extend(add_tie(state, tie, published, url, now, changes))
     if unsure:
         first = datetime.fromisoformat(info.setdefault("first_problem", now.isoformat()))
         out.append(check_this(f"check:{url_slug(url)}", url, info.get("title", url), first, None,
@@ -63,7 +63,7 @@ def apply(state: State, url: str, info: dict, text: str, now: datetime, changes:
     return out
 
 
-def _upcoming(rec: MatchRecord, now: datetime) -> bool:
+def upcoming(rec: MatchRecord, now: datetime) -> bool:
     """Still to be played, or postponed and awaiting its new date."""
     return bool(rec.kickoffs) and (rec.kickoff + timedelta(days=1) >= now or bool(rec.news.get("postponed")))
 
@@ -89,8 +89,8 @@ def _match_for(mv: Move, tracked: dict[str, MatchRecord]) -> str | None:
     return best if best is not None and (mv.side is not None or near[best] <= NEAR) else None
 
 
-def _record_move(rec: MatchRecord, key: str, mv: Move, published: date, url: str, now: datetime,
-                 changes: list[str]) -> list[Notice]:
+def record_move(rec: MatchRecord, key: str, mv: Move, published: date, url: str, now: datetime,
+                changes: list[str]) -> list[Notice]:
     """Record a postponement or a new kick-off; returns the alert, if it is news."""
     base = {"published": published.isoformat(), "url": url}
     opponent = rec.opponent
@@ -104,14 +104,18 @@ def _record_move(rec: MatchRecord, key: str, mv: Move, published: date, url: str
     old = rec.kickoff_iso
     new = mv.when if mv.time_given else at_london(mv.when.date(), rec.kickoff.astimezone(mv.when.tzinfo).time())
     rec.news = {**base, "kickoff": new.isoformat(), "confirmed": "yes" if mv.time_given else ""}
+    # A draw's record keeps its summary, so its "not confirmed" flags must be cleared here.
+    rec.summary |= {"kickoff_confirmed": mv.time_given, "date_confirmed": True}
     if new.isoformat() == old:
         return []
     rec.kickoffs.append((new.isoformat(), now.isoformat()))
+    if not old:  # its first date, not a move
+        return []
     changes.append(f"{opponent}: kick-off moved {old} → {new.isoformat()}")
     return [moved("kickoff_moved", key, opponent, old, new.isoformat(), url, now)]
 
 
-def _add_tie(state: State, tie: Draw, published: date, url: str, now: datetime, changes: list[str]) -> list[Notice]:
+def add_tie(state: State, tie: Draw, published: date, url: str, now: datetime, changes: list[str]) -> list[Notice]:
     """A new cup tie from a draw: a record (and so a fixture event) plus an alert."""
     on = tie.kickoff.date() if tie.kickoff else published
     key = match_key(on, tie.opponent, tie.home, tie.competition)

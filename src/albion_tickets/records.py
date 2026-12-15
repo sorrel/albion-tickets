@@ -113,6 +113,12 @@ def as_match(key: str, rec: MatchRecord) -> Match:
     return news_updates.with_news(m, rec, None)
 
 
+def rebuild_fixture(state: State, key: str) -> list[Notice]:
+    """One match's fixture event, from its record."""
+    m = as_match(key, state.matches[key])
+    return located(fixture(m), state, m)
+
+
 def refresh_fixtures(state: State, notices: list[Notice], owners_ok: set[str], now: datetime) -> list[Notice]:
     """Fixture events this run didn't produce, rebuilt from their records.
 
@@ -131,8 +137,7 @@ def refresh_fixtures(state: State, notices: list[Notice], owners_ok: set[str], n
         if f"fixture:{key}" not in state.events and not from_page(rec):
             continue
         if rec.kickoff + KEEP_TRACKING >= now:
-            m = as_match(key, rec)
-            out.extend(located(fixture(m), state, m))
+            out.extend(rebuild_fixture(state, key))
     return out
 
 

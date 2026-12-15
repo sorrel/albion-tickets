@@ -2,6 +2,7 @@
 
 Each run: find Ticket and Fixture News in the all-news listing, read every
 article still relevant (Fixture News first, as ticket articles defer to it),
+compare every match with the club's fixtures page,
 add the events no article produced this run, and sync (see sync.py for why
 nothing is ever removed on a failed read).
 """
@@ -9,15 +10,15 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import config, news_updates
+from . import config, fixtures_page, news_updates
 from .calendar_app import Calendar
 from .discover import FIXTURE_NEWS, TICKET_NEWS, ArticleRef, article_count, articles, draw_articles
 from .fetch import FetchResult
 from .model import url_slug
 from .notices import Notice, alert, check_this, import_reminder
 from .parse_article import article_text, is_tracked, parse_article
-from .records import (KEEP_TRACKING, adopt_import, last_import, match_notices, points_reminders, refresh_fixtures,
-                      refresh_sales)
+from .records import (KEEP_TRACKING, adopt_import, last_import, match_notices, points_reminders, rebuild_fixture,
+                      refresh_fixtures, refresh_sales)
 from .store import State, save, snapshot
 from .sync import Progress, Report, begin, next_sale, silent, sync
 
@@ -46,6 +47,11 @@ def run_check(cal: Calendar, fetcher: Fetcher, state_path: Path, now: datetime, 
         except Exception as exc:  # one broken article must not block the others
             report.errors.append(f"{url_slug(url)}: {type(exc).__name__}: {exc}")
 
+    progress("Reading the club's fixtures page…")
+    try:
+        notices = _read_fixtures_page(state, notices, fetcher, now, owners_ok, report)
+    except Exception as exc:  # nor may the page block what the articles said
+        report.errors.append(f"fixtures page: {type(exc).__name__}: {exc}")
     notices += refresh_fixtures(state, notices, owners_ok, now) + refresh_sales(state, notices, now)
     notices += points_reminders(state, now)
     if (imported := last_import(state)) is not None:
@@ -63,6 +69,30 @@ def run_check(cal: Calendar, fetcher: Fetcher, state_path: Path, now: datetime, 
         state.last_check = now.isoformat()
         save(state, state_path)
     return report
+
+
+def _read_fixtures_page(state: State, notices: list[Notice], fetcher: Fetcher, now: datetime, owners_ok: set[str],
+                        report: Report) -> list[Notice]:
+    """This run's notices, brought in line with the fixtures page (read last, so it sees what the articles said)."""
+    if config.FIXTURES_PATH is None:
+        return notices
+    url = config.BASE_URL + config.FIXTURES_PATH
+    res = fetcher(url)
+    if not res.ok:
+        report.errors.append(f"fixtures page: {res.error or res.status}")
+        return notices
+    found, unreadable = fixtures_page.parse(res.body)
+    if unreadable:
+        report.errors.append(f"fixtures page: couldn't read {unreadable} of its fixtures")
+    if not found:
+        if not unreadable and any(news_updates.upcoming(r, now) for r in state.matches.values()):
+            report.errors.append("fixtures page: no fixtures found (has the page format changed?)")
+        return notices
+    changed, extra = fixtures_page.apply(state, found, url, now, report.changes)
+    if not unreadable:  # settled "check this" events may go
+        owners_ok.update(ev["owner"] for ev in state.events.values() if ev["owner"].startswith("fixtures:"))
+    stale = {f"fixture:{k}" for k in changed}
+    return [n for n in notices if n.key not in stale] + [f for k in changed for f in rebuild_fixture(state, k)] + extra
 
 
 def _discover(state: State, fetcher: Fetcher, report: Report) -> None:

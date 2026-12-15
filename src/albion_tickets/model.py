@@ -49,6 +49,7 @@ class Match:
     venue: str | None = None  # the ground a saved ticket page names
     postponed: bool = False  # Fixture News said so, with no new date yet
     date_confirmed: bool = True  # False for a cup draw's provisional weekend
+    note: str = ""  # where the date came from, when not from the article at `url`
 
 
 def slug(text: str) -> str:

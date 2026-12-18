@@ -62,6 +62,8 @@ def fixture_suffix(m: Match) -> str:
     """What a fixture's title says about its date: postponed, or not yet fixed."""
     if m.postponed:
         return " (postponed)"
+    if m.moved_for_europe:
+        return " (moved to Sunday: unconfirmed)"
     if not m.date_confirmed:
         return " (date not confirmed)"
     return "" if m.kickoff_confirmed else " (time not confirmed)"

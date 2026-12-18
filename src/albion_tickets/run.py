@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import config, fixtures_page, news_updates
+from . import config, europe, fixtures_page, news_updates
 from .calendar_app import Calendar
 from .discover import FIXTURE_NEWS, TICKET_NEWS, ArticleRef, article_count, articles, draw_articles
 from .fetch import FetchResult
@@ -53,7 +53,8 @@ def run_check(cal: Calendar, fetcher: Fetcher, state_path: Path, now: datetime, 
     except Exception as exc:  # nor may the page block what the articles said
         report.errors.append(f"fixtures page: {type(exc).__name__}: {exc}")
     notices += refresh_fixtures(state, notices, owners_ok, now) + refresh_sales(state, notices, now)
-    notices += points_reminders(state, now)
+    notices += points_reminders(state, now) + europe.placeholders(state, now)
+    owners_ok |= europe.owners()  # worked out from the state: a placeholder no longer wanted goes
     if (imported := last_import(state)) is not None:
         notices.append(import_reminder(imported, now))
     state.failing_runs = state.failing_runs + 1 if report.errors else 0
@@ -92,7 +93,7 @@ def _read_fixtures_page(state: State, notices: list[Notice], fetcher: Fetcher, n
     if not unreadable:  # settled "check this" events may go
         owners_ok.update(ev["owner"] for ev in state.events.values() if ev["owner"].startswith("fixtures:"))
     stale = {f"fixture:{k}" for k in changed}
-    return [n for n in notices if n.key not in stale] + [f for k in changed for f in rebuild_fixture(state, k)] + extra
+    return [n for n in notices if n.key not in stale] + [f for k in changed for f in rebuild_fixture(state, k, now)] + extra
 
 
 def _discover(state: State, fetcher: Fetcher, report: Report) -> None:

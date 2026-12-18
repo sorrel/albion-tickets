@@ -8,6 +8,7 @@ from datetime import datetime
 import click
 
 from . import config
+from .europe import european_night, sunday_after
 from .model import short_name
 from .store import MatchRecord
 
@@ -34,11 +35,16 @@ def comp(name: str) -> str:
     return _COMP.get(name, name)
 
 
-def match_cells(key: str, rec: MatchRecord) -> list[str]:
-    """The Match, Comp and Kick-off cells every match table shares."""
+def match_cells(key: str, rec: MatchRecord, european_nights: set | None = None) -> list[str]:
+    """The Match, Comp and Kick-off cells every match table shares.
+
+    Given the European nights, a league game they move shows on its Sunday (europe.py).
+    """
     s = rec.summary
     if rec.news.get("postponed"):
         kickoff_cell = "postponed"
+    elif night := european_night(s.get("competition", ""), rec.kickoff, european_nights or set()):
+        kickoff_cell = when(sunday_after(night)) + "?"
     else:  # "?" marks a date or time the club hasn't fixed yet
         unsure = not (s.get("kickoff_confirmed", True) and s.get("date_confirmed", True))
         kickoff_cell = when(rec.kickoff) + ("?" if unsure else "")

@@ -81,5 +81,14 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   ahead, so it never proves a time is final. Saved ticket pages can show a
   European away game in local time (Panathinaikos, 10pm for 8pm); this corrects
   it. Tests have the page off (`conftest.py`) unless they turn it on.
+- **Europe:** `config.EUROPEAN_ROUNDS` lists the season's knockout rounds;
+  `europe.statuses` makes each reached (config, or a tracked tie in it),
+  pending, or out (previous round over four days with no tie). Each untied leg
+  of a round not out gets a placeholder (`europe:…`), "NOT YET QUALIFIED" when
+  pending; a real tie replaces it and going out removes it (`europe.owners` are
+  always settled). A league game on the Friday or Saturday after a reached
+  round's Thursday shows on the Sunday at 2pm, "moved to Sunday: unconfirmed"
+  (`europe.shown`); after a pending one it only gets a note. Never recorded: the
+  club's real date takes over as an ordinary move. Update the rounds each season.
 - Each check also rebuilds the fixture event of every tracked match it didn't
   read (`records.refresh_fixtures`), so a change in how events look reaches all.

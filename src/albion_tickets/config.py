@@ -1,5 +1,6 @@
 """Fixed settings. Nothing personal lives here: the points total is in data/."""
 import os
+from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,18 @@ FIXTURES_PATH: str | None = "/fixtures-first-team-men"
 
 TZ = ZoneInfo("Europe/London")
 CALENDAR_NAME = "Albion tickets"
+
+# This season's European knockout rounds (see europe.py): name, legs, reached
+# (known to be through before any tie is listed), and a final's city. Update
+# each season. 2026-27: top eight in the league phase, so straight into the
+# round of 16 (dates from UEFA's calendar).
+EUROPEAN_COMPETITION = "UEFA Conference League"
+EUROPEAN_ROUNDS: list[tuple[str, list[date], bool, str]] = [
+    ("round of 16", [date(2027, 3, 11), date(2027, 3, 18)], True, ""),
+    ("quarter-final", [date(2027, 4, 8), date(2027, 4, 15)], False, ""),
+    ("semi-final", [date(2027, 4, 29), date(2027, 5, 6)], False, ""),
+    ("final", [date(2027, 6, 2)], False, "Istanbul"),
+]
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 

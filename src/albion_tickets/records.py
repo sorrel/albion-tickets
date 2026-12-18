@@ -5,7 +5,7 @@ Shared by the news check (run.py) and saved-page imports (importing.py).
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 
-from . import news_updates, venues
+from . import europe, news_updates, venues
 from .model import Match, Stage, Status
 from .notices import Notice, change_notices, fixture, notices_for, points_due
 from .rules import PATTERN_NOTE, Outcome, decide, pattern_note
@@ -36,7 +36,8 @@ def match_notices(state: State, m: Match, now: datetime, report: Report,
     """Record a match read from a ticket article or saved page (published on `published`); its notices."""
     rec = state.matches.get(m.key)
     m = news_updates.with_news(m, rec, published)
-    if rec and rec.summary.get("source") == "draw":
+    if rec and rec.summary.get("source") == "draw" and not (
+            rec.summary.get("kickoff_confirmed", True) and rec.summary.get("date_confirmed", True)):
         rec.kickoffs.clear()  # the draw's provisional date: the real one is not a "move"
     # Decide once to record what's new, then again with the record's first-seen times.
     provisional = decide(m, state.points, now, _dt(rec.first_sold_out_seen) if rec else None)
@@ -49,7 +50,8 @@ def match_notices(state: State, m: Match, now: datetime, report: Report,
     rec.summary = summary(m, outcome.kind, outcome.opens, outcome.sold_out_stage,
                           outcome.stage.label if outcome.stage else None, outcome.pattern_note)
     report.changes.extend(described(changes, m))
-    out = [*notices_for(m, outcome, state.points, now, _dt(rec.stage_opens.get("seen")),
+    shown = europe.shown(m, state, now)
+    out = [*notices_for(shown, outcome, state.points, now, _dt(rec.stage_opens.get("seen")),
                         _dt(rec.first_sold_out_seen), _dt(rec.first_problem)),
            *change_notices(changes, m, now)]
     if m.key in state.have_tickets:
@@ -72,7 +74,8 @@ def fixture_only(state: State, m: Match, now: datetime, report: Report) -> list[
         kind, sold_out = "sold_out" if m.status.sold else "on_sale" if m.on_sale_now else "no_dates", m.status.sold_out_to
     state.matches[m.key].summary = summary(m, kind, None, sold_out, None) | {"source": "import"}
     report.changes.extend(described(changes, m))
-    return located(fixture(m), state, m) + change_notices(changes, m, now)
+    shown = europe.shown(m, state, now)
+    return located(fixture(shown), state, m) + change_notices(changes, m, now)
 
 
 def summary(m: Match, kind: str, opens: datetime | None, sold_out_stage: str | None,
@@ -113,9 +116,9 @@ def as_match(key: str, rec: MatchRecord) -> Match:
     return news_updates.with_news(m, rec, None)
 
 
-def rebuild_fixture(state: State, key: str) -> list[Notice]:
+def rebuild_fixture(state: State, key: str, now: datetime) -> list[Notice]:
     """One match's fixture event, from its record."""
-    m = as_match(key, state.matches[key])
+    m = europe.shown(as_match(key, state.matches[key]), state, now)
     return located(fixture(m), state, m)
 
 
@@ -137,7 +140,7 @@ def refresh_fixtures(state: State, notices: list[Notice], owners_ok: set[str], n
         if f"fixture:{key}" not in state.events and not from_page(rec):
             continue
         if rec.kickoff + KEEP_TRACKING >= now:
-            out.extend(rebuild_fixture(state, key))
+            out.extend(rebuild_fixture(state, key, now))
     return out
 
 

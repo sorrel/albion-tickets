@@ -49,7 +49,7 @@ def match_notices(state: State, m: Match, now: datetime, report: Report,
     rec.summary = summary(m, outcome.kind, outcome.opens, outcome.sold_out_stage,
                           outcome.stage.label if outcome.stage else None, outcome.pattern_note)
     report.changes.extend(described(changes, m))
-    shown = europe.after_europe(m, europe.nights(state))
+    shown = europe.shown(m, state, now)
     out = [*notices_for(shown, outcome, state.points, now, _dt(rec.stage_opens.get("seen")),
                         _dt(rec.first_sold_out_seen), _dt(rec.first_problem)),
            *change_notices(changes, m, now)]
@@ -73,7 +73,7 @@ def fixture_only(state: State, m: Match, now: datetime, report: Report) -> list[
         kind, sold_out = "sold_out" if m.status.sold else "on_sale" if m.on_sale_now else "no_dates", m.status.sold_out_to
     state.matches[m.key].summary = summary(m, kind, None, sold_out, None) | {"source": "import"}
     report.changes.extend(described(changes, m))
-    shown = europe.after_europe(m, europe.nights(state))
+    shown = europe.shown(m, state, now)
     return located(fixture(shown), state, m) + change_notices(changes, m, now)
 
 
@@ -115,9 +115,9 @@ def as_match(key: str, rec: MatchRecord) -> Match:
     return news_updates.with_news(m, rec, None)
 
 
-def rebuild_fixture(state: State, key: str) -> list[Notice]:
+def rebuild_fixture(state: State, key: str, now: datetime) -> list[Notice]:
     """One match's fixture event, from its record."""
-    m = europe.after_europe(as_match(key, state.matches[key]), europe.nights(state))
+    m = europe.shown(as_match(key, state.matches[key]), state, now)
     return located(fixture(m), state, m)
 
 
@@ -139,7 +139,7 @@ def refresh_fixtures(state: State, notices: list[Notice], owners_ok: set[str], n
         if f"fixture:{key}" not in state.events and not from_page(rec):
             continue
         if rec.kickoff + KEEP_TRACKING >= now:
-            out.extend(rebuild_fixture(state, key))
+            out.extend(rebuild_fixture(state, key, now))
     return out
 
 

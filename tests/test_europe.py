@@ -46,20 +46,75 @@ def test_other_matches_stay_as_they_are(m):
     assert europe.after_europe(m, NIGHTS) is m
 
 
-def test_european_nights_are_the_reserved_dates_and_tracked_thursday_ties():
-    s = State(matches={
-        "2026-27-panathinaikos-a-uefa-conference-league": MatchRecord(
-            kickoffs=[("2026-12-17T20:00:00+00:00", "x")], summary={"competition": "UEFA Conference League"}),
-        "2026-27-fulham-a-fa-cup": MatchRecord(
-            kickoffs=[("2027-01-07T20:00:00+00:00", "x")], summary={"competition": "FA Cup"})})
-    got = europe.nights(s, reserved={date(2027, 3, 11)})
-    assert got == {date(2026, 12, 17), date(2027, 3, 11)}
+R16 = europe.Round("round of 16", (date(2027, 3, 11), date(2027, 3, 18)), reached=True)
+QF = europe.Round("quarter-final", (date(2027, 4, 8), date(2027, 4, 15)))
+FINAL = europe.Round("final", (date(2027, 6, 2),), where="Istanbul")
+ROUNDS = (R16, QF, FINAL)
+BEFORE = datetime(2026, 12, 18, 12, tzinfo=TZ)
 
 
-def test_the_reserved_nights_are_the_round_of_16():
+def tie(day, opponent="Celje"):
+    return MatchRecord(kickoffs=[(f"{day}T20:00:00+00:00", "x")],
+                       summary={"competition": "UEFA Conference League", "opponent": opponent})
+
+
+def state(**ties):
+    return State(matches={f"2026-27-{k}-a-uefa-conference-league": v for k, v in ties.items()})
+
+
+def titles(ns):
+    return {n.key.removeprefix("europe:2026-27-conference-league-"): n.title for n in ns}
+
+
+def test_placeholders_say_qualified_or_not():
+    ns = europe.placeholders(state(), BEFORE, ROUNDS)
+    assert titles(ns) == {
+        "round-of-16-1": "⚽ Conference League round of 16, 1st leg: opponent to be drawn",
+        "round-of-16-2": "⚽ Conference League round of 16, 2nd leg: opponent to be drawn",
+        "quarter-final-1": "⚽ NOT YET QUALIFIED: Conference League quarter-final, 1st leg",
+        "quarter-final-2": "⚽ NOT YET QUALIFIED: Conference League quarter-final, 2nd leg",
+        "final": "⚽ NOT YET QUALIFIED: Conference League final, Istanbul",
+    }
+    qf = next(n for n in ns if n.key.endswith("quarter-final-1"))
+    assert qf.start == at(4, 8, 20) and "round of 16" in qf.notes and "removed" in qf.notes
+
+
+def test_a_real_tie_replaces_its_placeholder_and_qualifies_the_round():
+    s = state(celje=tie("2027-03-11"), legia=tie("2027-04-08", "Legia Warsaw"))
+    got = titles(europe.placeholders(s, BEFORE, ROUNDS))
+    assert "round-of-16-1" not in got and "quarter-final-1" not in got
+    assert got["quarter-final-2"] == "⚽ Conference League quarter-final, 2nd leg: opponent to be drawn"
+
+
+def test_going_out_erases_the_later_rounds():
+    s = state(celje=tie("2027-03-11"), celje2=tie("2027-03-18"))
+    assert set(titles(europe.placeholders(s, datetime(2027, 3, 21, 12, tzinfo=TZ), ROUNDS))) == {
+        "quarter-final-1", "quarter-final-2", "final"}  # a few days for the next tie to be listed
+    assert titles(europe.placeholders(s, datetime(2027, 3, 23, 12, tzinfo=TZ), ROUNDS)) == {}
+    assert europe.owners(ROUNDS) >= {"2026-27-conference-league-quarter-final-1", "2026-27-conference-league-final"}
+
+
+def test_saturdays_move_only_for_rounds_reached():
+    assert europe.nights(state(), ROUNDS) == {date(2027, 3, 11), date(2027, 3, 18)}
+    s = state(legia=tie("2027-04-08", "Legia Warsaw"), fulham=MatchRecord(
+        kickoffs=[("2027-01-07T20:00:00+00:00", "x")], summary={"competition": "FA Cup"}))
+    assert europe.nights(s, ROUNDS) == {date(2027, 3, 11), date(2027, 3, 18), date(2027, 4, 8),
+                                                date(2027, 4, 15)}
+
+
+def test_a_saturday_after_an_unqualified_round_says_it_may_move():
+    m = europe.after_europe(leeds(at(4, 10)), NIGHTS, europe.maybe_nights(state(), BEFORE, ROUNDS))
+    assert m.kickoff == at(4, 10) and not m.moved_for_europe
+    assert "if Albion reach the Conference League quarter-final" in m.note
+
+
+def test_the_configured_rounds_are_this_seasons_conference_league():
     from albion_tickets import config
-    assert set(config.EUROPEAN_NIGHTS) == NIGHTS
-    assert all(d.weekday() == 3 for d in config.EUROPEAN_NIGHTS)
+    rounds = europe.configured()
+    assert [r.name for r in rounds] == ["round of 16", "quarter-final", "semi-final", "final"]
+    assert rounds[0].reached and not any(r.reached for r in rounds[1:])
+    assert all(d.weekday() == 3 for r in rounds[:3] for d in r.legs) and rounds[3].legs == (date(2027, 6, 2),)
+    assert config.EUROPEAN_COMPETITION == "UEFA Conference League"
 
 
 def test_upcoming_table_shows_the_expected_sunday_with_a_query():
@@ -81,6 +136,7 @@ def test_check_moves_a_saved_page_match_and_a_confirmed_move_takes_over(state_pa
     run_check(cal, Fetcher(pages()), state_path, now, dry_run=False)
     ev = next(n for n in cal.events.values() if n.key == f"fixture:{LEEDS}")
     assert ev.start == at(3, 14, 14) and "unconfirmed" in ev.title
+    assert sum("NOT YET QUALIFIED" in n.title for n in cal.events.values()) == 5  # QF, SF, final
 
     s = load(state_path)  # the club confirms Sunday 4.30pm
     s.matches[LEEDS].kickoffs.append((at(3, 14, 16, 30).isoformat(), now.isoformat()))
@@ -88,3 +144,13 @@ def test_check_moves_a_saved_page_match_and_a_confirmed_move_takes_over(state_pa
     run_check(cal, Fetcher(pages()), state_path, now, dry_run=False)
     ev = next(n for n in cal.events.values() if n.key == f"fixture:{LEEDS}")
     assert ev.start == at(3, 14, 16, 30) and ev.title == "⚽ Leeds United v Albion"
+
+
+def test_upcoming_lists_the_rounds_and_where_albion_stand():
+    import click
+    from albion_tickets.upcoming import render
+    out = click.unstyle(render(State(points=200), BEFORE))
+    assert "Conference League" in out
+    assert "Round of 16    Thu 11 Mar, Thu 18 Mar  through" in out
+    assert "Quarter-final  Thu 08 Apr, Thu 15 Apr  NOT YET QUALIFIED" in out
+    assert "Final          Wed 02 Jun              NOT YET QUALIFIED" in out

@@ -5,9 +5,10 @@ says how its table looks (`SECTIONS`), so the rendering is one loop.
 """
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
-from . import europe, venues
+from . import config, europe, venues
+from .dates import at_london
 from .display import day, dim, match_cells, table, title, when
 from .notices import import_due
 from .records import SEASON_TICKET, last_import
@@ -93,6 +94,23 @@ def _to_come(rec: MatchRecord, now: datetime) -> bool:
     return rec.kickoff is None or rec.news.get("postponed") or rec.kickoff >= now
 
 
+_ROUND_STATUS = {"reached": ("through", {"fg": "green", "bold": True}),
+                 "pending": ("NOT YET QUALIFIED", {"fg": "yellow"}),
+                 "out": ("out", {"dim": True})}
+
+
+def _europe(state: State, now: datetime) -> str | None:
+    """The European rounds still to come, and where Albion stand in each."""
+    ahead = [(r, st) for r, st in europe.statuses(state, now) if max(r.legs) >= now.date()]
+    if not ahead:
+        return None
+    rows = [[r.name[0].upper() + r.name[1:], ", ".join(day(at_london(leg, time(20))) for leg in r.legs),
+             _ROUND_STATUS[st][0]] for r, st in ahead]
+    body = table(rows, ["Round", "Legs", "Albion"], [_ROUND_STATUS[st][1] for _, st in ahead])
+    return "\n".join([title(config.EUROPEAN_COMPETITION.removeprefix("UEFA ")), body,
+                      dim("League games after a round Albion reach move to the Sunday, unconfirmed.")])
+
+
 def render(state: State, now: datetime) -> str:
     groups: dict[str, list[tuple[str, MatchRecord]]] = {name: [] for name in SECTIONS}
     for key, rec in state.matches.items():
@@ -112,6 +130,8 @@ def render(state: State, now: datetime) -> str:
         body = table(rows, sec.header, [sec.style(r, now) for _, r in items])
         note = sec.footnote(rows)
         blocks.append("\n".join(filter(None, [heading, body, note and dim(note)])))
+    if rounds := _europe(state, now):
+        blocks.append(rounds)
     checks = sorted(k for k in state.events if k.startswith("check:"))
     if checks:
         lines = [f"{k}  {dim(f'albion dismiss {k}')}" for k in checks]

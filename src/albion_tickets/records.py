@@ -36,7 +36,8 @@ def match_notices(state: State, m: Match, now: datetime, report: Report,
     """Record a match read from a ticket article or saved page (published on `published`); its notices."""
     rec = state.matches.get(m.key)
     m = news_updates.with_news(m, rec, published)
-    if rec and rec.summary.get("source") == "draw":
+    if rec and rec.summary.get("source") == "draw" and not (
+            rec.summary.get("kickoff_confirmed", True) and rec.summary.get("date_confirmed", True)):
         rec.kickoffs.clear()  # the draw's provisional date: the real one is not a "move"
     # Decide once to record what's new, then again with the record's first-seen times.
     provisional = decide(m, state.points, now, _dt(rec.first_sold_out_seen) if rec else None)

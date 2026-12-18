@@ -248,3 +248,24 @@ def test_a_fault_reading_the_page_does_not_stop_the_check(state_path, monkeypatc
     report = check(FakeCalendar(), state_path, real())
     assert any("fixtures page" in e and "boom" in e for e in report.errors)
     assert load(state_path).last_check == NOW.isoformat()
+
+
+def test_a_ticket_article_moving_a_confirmed_cup_tie_alerts():
+    from datetime import date
+
+    from albion_tickets.parse_article import parse_text
+    from albion_tickets.store import MatchRecord, State
+    from albion_tickets.records import match_notices
+    from albion_tickets.sync import Report
+    key = "2026-27-fulham-a-fa-cup"
+    summary = {"opponent": "Fulham", "home": False, "competition": "FA Cup", "source": "draw",
+               "kickoff_confirmed": True, "date_confirmed": True}
+    text = ("Fulham v Albion\nSunday 10 January - kick-off 4.30pm\nEmirates FA Cup: Third Round\n"
+            "On sale dates:\nAll STHs/1901 Club members: Wed 23 Dec 9am")
+    (m,) = parse_text(text, "u", "Fulham FA Cup ticket information", date(2026, 12, 19)).matches
+    assert m.key == key
+    for confirmed, alerted in ((True, True), (False, False)):  # a provisional draw date is no "move"
+        s = State(points=214, matches={key: MatchRecord(kickoffs=[("2027-01-09T15:00:00+00:00", "x")],
+                                                        summary=summary | {"date_confirmed": confirmed})})
+        ns = match_notices(s, m, datetime(2026, 12, 19, 10, tzinfo=TZ), Report(), date(2026, 12, 19))
+        assert any(n.key.startswith("kickoff_moved:") for n in ns) == alerted

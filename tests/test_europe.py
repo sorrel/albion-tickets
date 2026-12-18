@@ -154,3 +154,4 @@ def test_upcoming_lists_the_rounds_and_where_albion_stand():
     assert "Round of 16    Thu 11 Mar, Thu 18 Mar  through" in out
     assert "Quarter-final  Thu 08 Apr, Thu 15 Apr  NOT YET QUALIFIED" in out
     assert "Final          Wed 02 Jun              NOT YET QUALIFIED" in out
+

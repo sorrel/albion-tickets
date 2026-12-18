@@ -89,6 +89,9 @@ class State:
     have_tickets: set[str] = field(default_factory=set)  # match keys: no sale reminders for these
     venues: dict[str, str] = field(default_factory=dict)  # opponent → ground, learnt from saved pages
     page_checks: dict[str, str] = field(default_factory=dict)  # open fixtures-page "check this" keys → first seen
+    # European legs the fixtures page listed before the draw named the opponent:
+    # leg date → {"home": bool, "kickoff": iso}. See europe.learn.
+    europe_legs: dict[str, dict] = field(default_factory=dict)
 
 
 def by_season(state: State) -> dict[str, list[MatchRecord]]:
@@ -136,6 +139,7 @@ def load(path: Path) -> State:
             have_tickets=set(raw.get("have_tickets", [])),
             venues=raw.get("venues", {}),
             page_checks=raw.get("page_checks", {}),
+            europe_legs=raw.get("europe_legs", {}),
         )
     except (ValueError, TypeError, AttributeError) as exc:
         raise StateError(f"{path} is unreadable ({exc}); fix or move it aside — not resetting") from exc
@@ -180,6 +184,7 @@ def save(state: State, path: Path, today: date | None = None) -> None:
         "have_tickets": sorted(state.have_tickets),
         "venues": state.venues,
         "page_checks": state.page_checks,
+        "europe_legs": state.europe_legs,
     }
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=1, sort_keys=True))

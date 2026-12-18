@@ -99,12 +99,18 @@ _ROUND_STATUS = {"reached": ("through", {"fg": "green", "bold": True}),
                  "out": ("out", {"dim": True})}
 
 
+def _leg(state: State, leg) -> str:
+    """'Thu 18 Mar (H)': the leg's day, and home or away once the fixtures page has said."""
+    listed = state.europe_legs.get(leg.isoformat())
+    return day(at_london(leg, time(20))) + (f" ({'H' if listed['home'] else 'A'})" if listed else "")
+
+
 def _europe(state: State, now: datetime) -> str | None:
     """The European rounds still to come, and where Albion stand in each."""
     ahead = [(r, st) for r, st in europe.statuses(state, now) if max(r.legs) >= now.date()]
     if not ahead:
         return None
-    rows = [[r.name[0].upper() + r.name[1:], ", ".join(day(at_london(leg, time(20))) for leg in r.legs),
+    rows = [[r.name[0].upper() + r.name[1:], ", ".join(_leg(state, leg) for leg in r.legs),
              _ROUND_STATUS[st][0]] for r, st in ahead]
     body = table(rows, ["Round", "Legs", "Albion"], [_ROUND_STATUS[st][1] for _, st in ahead])
     return "\n".join([title(config.EUROPEAN_COMPETITION.removeprefix("UEFA ")), body,

@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import config, news_updates
+from . import config, europe, news_updates
 from .fixture_news import Draw, Move
 from .model import match_key
 from .notices import Notice, check_this, match_name, spoken
@@ -46,6 +46,17 @@ class Listed:
 
 def parse(html: str) -> tuple[list[Listed], int]:
     """The page's matches, and how many it holds that couldn't be read. Friendlies are left out."""
+    rows, unreadable = _rows(html)
+    return [r for r in rows if not _NOBODY_YET.search(r.opponent)], unreadable
+
+
+def undrawn(html: str) -> list[Listed]:
+    """European ties whose opponent isn't known yet ("Winner of …", "TBC"): they still say home or away."""
+    return [r for r in _rows(html)[0] if _NOBODY_YET.search(r.opponent) and r.competition in europe.EUROPEAN]
+
+
+def _rows(html: str) -> tuple[list[Listed], int]:
+    """Every Albion match on the page, opponent known or not; and how many couldn't be read."""
     found: dict[Listed, None] = {}
     unreadable = 0
     for start in _STARTS.finditer(html):
@@ -63,8 +74,7 @@ def parse(html: str) -> tuple[list[Listed], int]:
             continue  # `competition` takes anything it doesn't know for the league
         at_home = home == _ALBION
         opponent = canonical(_CLUB.sub("", away if at_home else home))
-        if not _NOBODY_YET.search(opponent):
-            found[Listed(opponent, at_home, comp, kickoff, got.get("tba") == "true")] = None
+        found[Listed(opponent, at_home, comp, kickoff, got.get("tba") == "true")] = None
     return list(found), unreadable
 
 

@@ -269,3 +269,41 @@ def test_a_ticket_article_moving_a_confirmed_cup_tie_alerts():
                                                         summary=summary | {"date_confirmed": confirmed})})
         ns = match_notices(s, m, datetime(2026, 12, 19, 10, tzinfo=TZ), Report(), date(2026, 12, 19))
         assert any(n.key.startswith("kickoff_moved:") for n in ns) == alerted
+
+
+# --- European legs before the opponent is known -------------------------------
+def test_undrawn_european_rows_are_kept_for_their_home_and_away():
+    from albion_tickets.fixtures_page import undrawn
+    body = (listed(US, "Winner of Celje/Legia Warsaw", "2027-04-15T19:00:00Z", comp="UEFA Conference League")
+            + listed("TBC", US, "2027-03-11T17:45:00Z", comp="UEFA Conference League")
+            + listed(US, "Winners", "2027-01-09T15:00:00Z", comp="Emirates FA Cup"))  # not European: left alone
+    rows = undrawn(body)
+    assert [(r.home, r.kickoff) for r in rows] == [(True, datetime(2027, 4, 15, 20, tzinfo=TZ)),
+                                                   (False, datetime(2027, 3, 11, 17, 45, tzinfo=TZ))]
+    assert parse(body)[0] == []  # still no match for them
+
+
+def test_the_page_says_which_leg_is_at_home(state_path):
+    cal = FakeCalendar()
+    body = (listed("TBC", US, "2027-03-11T17:45:00Z", comp="UEFA Conference League")
+            + listed(US, "TBC", "2027-03-18T20:00:00Z", comp="UEFA Conference League"))
+    check(cal, state_path, body)
+    legs = {n.key.rsplit("-", 1)[1]: n for n in cal.events.values() if "round-of-16" in n.key}
+    assert legs["1"].title == "⚽ Conference League round of 16, 1st leg (away): opponent to be drawn"
+    assert legs["1"].start == datetime(2027, 3, 11, 17, 45, tzinfo=TZ) and legs["1"].location == ""
+    assert legs["2"].title == "⚽ Conference League round of 16, 2nd leg (at home): opponent to be drawn"
+    assert legs["2"].location.startswith("American Express Stadium") and legs["2"].geo
+    assert "fixtures page" in legs["2"].notes
+    qf = next(n for n in cal.events.values() if n.key.endswith("quarter-final-1"))
+    assert "(" not in qf.title.split("leg")[1] and "not known yet" in qf.notes
+    again = check(cal, state_path, real(), now=NOW.replace(hour=11))  # rows gone from the page: what it said stays
+    assert not any("round of 16" in u for u in again.updated) and load(state_path).europe_legs["2027-03-18"]["home"] is True
+
+
+def test_upcoming_shows_home_and_away_once_known():
+    import click
+    from albion_tickets.store import State
+    from albion_tickets.upcoming import render
+    s = State(points=200, europe_legs={"2027-03-11": {"home": False, "kickoff": "2027-03-11T17:45:00+00:00"},
+                                       "2027-03-18": {"home": True, "kickoff": "2027-03-18T20:00:00+00:00"}})
+    assert "Thu 11 Mar (A), Thu 18 Mar (H)" in click.unstyle(render(s, NOW))

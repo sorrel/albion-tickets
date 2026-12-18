@@ -83,6 +83,7 @@ def _read_fixtures_page(state: State, notices: list[Notice], fetcher: Fetcher, n
         report.errors.append(f"fixtures page: {res.error or res.status}")
         return notices
     found, unreadable = fixtures_page.parse(res.body)
+    europe.learn(state, fixtures_page.undrawn(res.body))
     if unreadable:
         report.errors.append(f"fixtures page: couldn't read {unreadable} of its fixtures")
     if not found:

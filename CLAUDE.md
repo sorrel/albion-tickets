@@ -92,5 +92,20 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   round's Thursday shows on the Sunday at 2pm, "moved to Sunday: unconfirmed"
   (`europe.shown`); after a pending one it only gets a note. Never recorded: the
   club's real date takes over as an ordinary move. Update the rounds each season.
+- **Home or away** before the draw, best first: the fixtures page
+  (`state.europe_legs`); the supporter-information page, which names the home
+  leg's day (so the round's other leg is away); UEFA's seeding
+  (`europe.seeded_home`, from `config.EUROPEAN_LEAGUE_POSITION`): the higher
+  league-phase place hosts the second leg, and beating a higher-placed club takes
+  its place. Set the position each season.
+- **European home-leg sales:** `config.EUROPEAN_INFO_PATHS`
+  (`/uefa-conference-supporter-info`, main website despite the ticket menu)
+  is read each check while a European leg may come. `europe_page` reads the
+  "Home fixture on sale dates" lines and the "match will take place on" day;
+  `europe.read_page` keeps them in `state.europe_tickets` (first-seen anchored,
+  sale-moved alerts), and `europe.sales` rebuilds the reminder from the state
+  every run (`sale:<placeholder owner>`), so a failed read loses nothing.
+  `albion got "round of 16"` silences it. Unreadable pages become
+  `check:europe-info-…`.
 - Each check also rebuilds the fixture event of every tracked match it didn't
   read (`records.refresh_fixtures`), so a change in how events look reaches all.

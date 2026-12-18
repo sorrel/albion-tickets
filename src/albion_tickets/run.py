@@ -2,19 +2,19 @@
 
 Each run: find Ticket and Fixture News in the all-news listing, read every
 article still relevant (Fixture News first, as ticket articles defer to it),
-compare every match with the club's fixtures page,
-add the events no article produced this run, and sync (see sync.py for why
+compare every match with the club's fixtures page, read the European
+supporter-information page (home legs' sale dates), add the events no article produced this run, and sync (see sync.py for why
 nothing is ever removed on a failed read).
 """
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import config, europe, fixtures_page, news_updates
+from . import config, europe, europe_page, fixtures_page, news_updates
 from .calendar_app import Calendar
 from .discover import FIXTURE_NEWS, TICKET_NEWS, ArticleRef, article_count, articles, draw_articles
 from .fetch import FetchResult
-from .model import url_slug
+from .model import slug, url_slug
 from .notices import Notice, alert, check_this, import_reminder
 from .parse_article import article_text, is_tracked, parse_article
 from .records import (KEEP_TRACKING, adopt_import, last_import, match_notices, points_reminders, rebuild_fixture,
@@ -52,8 +52,13 @@ def run_check(cal: Calendar, fetcher: Fetcher, state_path: Path, now: datetime, 
         notices = _read_fixtures_page(state, notices, fetcher, now, owners_ok, report)
     except Exception as exc:  # nor may the page block what the articles said
         report.errors.append(f"fixtures page: {type(exc).__name__}: {exc}")
+    progress("Reading the club's European ticket information…")
+    try:
+        notices += _read_europe_pages(state, fetcher, now, owners_ok, report)
+    except Exception as exc:
+        report.errors.append(f"European ticket page: {type(exc).__name__}: {exc}")
     notices += refresh_fixtures(state, notices, owners_ok, now) + refresh_sales(state, notices, now)
-    notices += points_reminders(state, now) + europe.placeholders(state, now)
+    notices += points_reminders(state, now) + europe.placeholders(state, now) + europe.sales(state, now)
     owners_ok |= europe.owners()  # worked out from the state: a placeholder no longer wanted goes
     if (imported := last_import(state)) is not None:
         notices.append(import_reminder(imported, now))
@@ -62,7 +67,7 @@ def run_check(cal: Calendar, fetcher: Fetcher, state_path: Path, now: datetime, 
         notices.append(alert(f"attention:{now.date().isoformat()}",
                              f"albion-tickets needs attention: {report.errors[0]}",
                              "\n".join(report.errors) + "\n\nRun: albion check", now))
-    report.next_sale = next_sale(state, notices, now)
+    report.next_sale = next_sale(state, notices, now, europe.sales(state, now))
     report.needs_look = [n.title.removeprefix("Check this ticket article: ") + (f" ({n.why})" if n.why else "")
                          for n in notices if n.key.startswith("check:") and n.key not in state.dismissed]
     sync(cal, state, notices, owners_ok, dry_run, report, progress)
@@ -95,6 +100,35 @@ def _read_fixtures_page(state: State, notices: list[Notice], fetcher: Fetcher, n
         owners_ok.update(ev["owner"] for ev in state.events.values() if ev["owner"].startswith("fixtures:"))
     stale = {f"fixture:{k}" for k in changed}
     return [n for n in notices if n.key not in stale] + [f for k in changed for f in rebuild_fixture(state, k, now)] + extra
+
+
+def _read_europe_pages(state: State, fetcher: Fetcher, now: datetime, owners_ok: set[str],
+                       report: Report) -> list[Notice]:
+    """What each European supporter-information page says of a home leg: kept in the state; alerts and checks.
+
+    Read only while a European home leg may still come this season.
+    """
+    if not config.EUROPEAN_INFO_PATHS or not europe.worth_reading(state, now):
+        return []
+    out: list[Notice] = []
+    for path in config.EUROPEAN_INFO_PATHS:
+        url, key = config.BASE_URL + path, f"check:europe-info-{slug(path)}"
+        res = fetcher(url)
+        if not res.ok:
+            report.errors.append(f"European ticket page {path}: {res.error or res.status}")
+            continue
+        owners_ok.add(key.split(":", 1)[1])  # read: a settled "check this" may go
+        page = europe_page.parse(res.body, now.astimezone(config.TZ).date())
+        if page is None:
+            alerts, problem = [], "found neither the home leg's day nor its sale dates (has the page changed?)"
+        else:
+            alerts, problem = europe.read_page(state, page.day, page.stages, page.unreadable, url, now)
+        out += alerts
+        if problem:
+            out.append(europe.page_problem(key, url, problem, state, now))
+        else:
+            state.page_checks.pop(key, None)
+    return out
 
 
 def _discover(state: State, fetcher: Fetcher, report: Report) -> None:

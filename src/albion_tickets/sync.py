@@ -52,12 +52,16 @@ def begin(cal: Calendar, state_path: Path, report: Report, progress: Progress) -
     return state
 
 
-def next_sale(state: State, notices: list[Notice], now: datetime) -> str | None:
-    """The title of the soonest sale still to come, among every tracked match (not just those read this run)."""
+def next_sale(state: State, notices: list[Notice], now: datetime, others: list[Notice] = ()) -> str | None:
+    """The title of the soonest sale still to come, among every tracked match (not just those read this run).
+
+    `others`: sale events of no match record (European home legs), each starting when its sale opens.
+    """
     titles = {k: ev["title"] for k, ev in state.events.items()} | {n.key: n.title for n in notices}
-    ahead = sorted((opens, f"sale:{key}") for key, rec in state.matches.items()
-                   if key not in state.have_tickets and rec.summary.get("kind") in ("sale", "predicted_sale")
-                   and (opens := _dt(rec.summary.get("opens"))) and opens > now)
+    ahead = sorted([(opens, f"sale:{key}") for key, rec in state.matches.items()
+                    if key not in state.have_tickets and rec.summary.get("kind") in ("sale", "predicted_sale")
+                    and (opens := _dt(rec.summary.get("opens"))) and opens > now]
+                   + [(n.start, n.key) for n in others if n.start > now])
     return next((titles[key] for _, key in ahead if key in titles), None)
 
 

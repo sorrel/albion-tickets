@@ -92,6 +92,10 @@ class State:
     # European legs the fixtures page listed before the draw named the opponent:
     # leg date → {"home": bool, "kickoff": iso}. See europe.learn.
     europe_legs: dict[str, dict] = field(default_factory=dict)
+    # European home legs the club's supporter-information page gave: leg date →
+    # {"url", "stages": [...], "your_opens", "seen" (when your stage's time was
+    # first seen)}. See europe.read_page.
+    europe_tickets: dict[str, dict] = field(default_factory=dict)
 
 
 def by_season(state: State) -> dict[str, list[MatchRecord]]:
@@ -140,6 +144,7 @@ def load(path: Path) -> State:
             venues=raw.get("venues", {}),
             page_checks=raw.get("page_checks", {}),
             europe_legs=raw.get("europe_legs", {}),
+            europe_tickets=raw.get("europe_tickets", {}),
         )
     except (ValueError, TypeError, AttributeError) as exc:
         raise StateError(f"{path} is unreadable ({exc}); fix or move it aside — not resetting") from exc
@@ -185,6 +190,7 @@ def save(state: State, path: Path, today: date | None = None) -> None:
         "venues": state.venues,
         "page_checks": state.page_checks,
         "europe_legs": state.europe_legs,
+        "europe_tickets": state.europe_tickets,
     }
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=1, sort_keys=True))

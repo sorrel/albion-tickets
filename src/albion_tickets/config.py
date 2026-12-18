@@ -28,6 +28,13 @@ EUROPEAN_ROUNDS: list[tuple[str, list[date], bool, str]] = [
     ("semi-final", [date(2027, 4, 29), date(2027, 5, 6)], False, ""),
     ("final", [date(2027, 6, 2)], False, "Istanbul"),
 ]
+# Where Albion finished in the league phase: the higher-placed club plays the
+# second leg at home (europe.seeded_home). 2026-27: sixth.
+EUROPEAN_LEAGUE_POSITION: int | None = 6
+# The club's supporter-information pages for European home legs (europe_page.py):
+# the home leg's day and its sale dates. On the main website, though reached
+# from the ticket menu. Check the address each round.
+EUROPEAN_INFO_PATHS: list[str] = ["/uefa-conference-supporter-info"]
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 

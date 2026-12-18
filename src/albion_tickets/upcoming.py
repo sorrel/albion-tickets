@@ -99,22 +99,33 @@ _ROUND_STATUS = {"reached": ("through", {"fg": "green", "bold": True}),
                  "out": ("out", {"dim": True})}
 
 
-def _leg(state: State, leg) -> str:
-    """'Thu 18 Mar (H)': the leg's day, and home or away once the fixtures page has said."""
-    listed = state.europe_legs.get(leg.isoformat())
-    return day(at_london(leg, time(20))) + (f" ({'H' if listed['home'] else 'A'})" if listed else "")
+def _leg(state: State, r: europe.Round, leg) -> str:
+    """'Thu 18 Mar (H)': the leg's day, and home or away once anything says (see europe.home_of)."""
+    at_home, _ = europe.home_of(state, r, leg)
+    return day(at_london(leg, time(20))) + ("" if at_home is None else f" ({'H' if at_home else 'A'})")
+
+
+def _home_sale(state: State, r: europe.Round) -> str:
+    """When the user's home-leg sale opens, or that they have tickets; '' if the club hasn't said."""
+    if (sale := europe.home_sale(state, r)) is None:
+        return ""
+    key, opens = sale
+    return "you have tickets" if key in state.have_tickets else when(opens)
 
 
 def _europe(state: State, now: datetime) -> str | None:
-    """The European rounds still to come, and where Albion stand in each."""
+    """The European rounds still to come, where Albion stand in each, and any home-leg sale."""
     ahead = [(r, st) for r, st in europe.statuses(state, now) if max(r.legs) >= now.date()]
     if not ahead:
         return None
-    rows = [[r.name[0].upper() + r.name[1:], ", ".join(_leg(state, leg) for leg in r.legs),
-             _ROUND_STATUS[st][0]] for r, st in ahead]
-    body = table(rows, ["Round", "Legs", "Albion"], [_ROUND_STATUS[st][1] for _, st in ahead])
-    return "\n".join([title(config.EUROPEAN_COMPETITION.removeprefix("UEFA ")), body,
-                      dim("League games after a round Albion reach move to the Sunday, unconfirmed.")])
+    rows = [[r.name[0].upper() + r.name[1:], ", ".join(_leg(state, r, leg) for leg in r.legs),
+             _ROUND_STATUS[st][0], _home_sale(state, r)] for r, st in ahead]
+    body = table(rows, ["Round", "Legs", "Albion", "Home-leg sale"], [_ROUND_STATUS[st][1] for _, st in ahead])
+    notes = ["League games after a round Albion reach move to the Sunday, unconfirmed."]
+    if any(" (" in row[1] for row in rows):
+        notes.append("H/A: the club's pages when they say, else UEFA's seeding (higher league-phase place "
+                     "hosts the second leg).")
+    return "\n".join([title(config.EUROPEAN_COMPETITION.removeprefix("UEFA ")), body, *map(dim, notes)])
 
 
 def render(state: State, now: datetime) -> str:

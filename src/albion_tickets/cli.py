@@ -12,7 +12,7 @@ from pathlib import Path
 
 import click
 
-from . import config, news_updates
+from . import config, europe, news_updates
 from .calendar_app import CalendarError, Change, MacCalendar
 from .calendar_app import remove as remove_event
 from .display import dim, table, title, when
@@ -339,15 +339,20 @@ def _find_match(state: State, query: str) -> str:
 def got(match, undo):
     """Record that you already have tickets for MATCH (an opponent's name, or a key).
 
+    A European home leg can also be named by its round: albion got "round of 16".
+
     Its sale and exchange reminders go from the calendar; the fixture stays.
     """
     state = _load()
-    key = _find_match(state, match)
-    rec = state.matches[key]
+    if (leg := europe.ticketed_leg(state, match)) is not None and match not in state.matches:
+        key, name = leg  # a European home leg, before (or after) its opponent is drawn
+    else:
+        key = _find_match(state, match)
+        name = state.matches[key].opponent
     if undo:
         state.have_tickets.discard(key)
         save(state, _state_path())
-        click.echo(f"{rec.opponent}: no longer marked as having tickets. Reminders return at the next albion check.")
+        click.echo(f"{name}: no longer marked as having tickets. Reminders return at the next albion check.")
         return
     state.have_tickets.add(key)
     cal = make_calendar()
@@ -361,7 +366,7 @@ def got(match, undo):
         del state.events[ev_key]
         removed += 1
     save(state, _state_path())
-    click.echo(f"{rec.opponent}: marked as having tickets."
+    click.echo(f"{name}: marked as having tickets."
                + (f" Removed {_plural(removed, 'reminder')}." if removed else ""))
     for f in failed:
         click.echo(f"Error: calendar: {f}", err=True)

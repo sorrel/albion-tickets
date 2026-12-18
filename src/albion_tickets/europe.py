@@ -12,7 +12,10 @@ dates. Each round is, at any moment:
   placeholders: those already in the calendar are removed.
 
 A real tie (from a draw article or the fixtures page) replaces its leg's
-placeholder, and so qualifies the round.
+placeholder, and so qualifies the round. Before that, the fixtures page may
+list a leg with no opponent yet ("Winner of …", "TBC"): `learn` keeps whether
+it is at home and its kick-off (`state.europe_legs`), so the placeholder says
+"(at home)" with the Amex as its location, or "(away)".
 
 **League games.** A club that plays in Europe on a Thursday never plays the
 league on the Friday or Saturday after. Such a game is shown on the Sunday at
@@ -26,7 +29,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 
-from . import config
+from . import config, venues
 from .dates import at_london
 from .model import Match, season_of, slug
 from .notices import Notice, spoken
@@ -115,9 +118,22 @@ def placeholders(state: State, now: datetime, rounds: Iterable[Round] | None = N
     for r, status in statuses(state, now, rounds):
         for i, leg in enumerate(r.legs, 1):
             if status != "out" and not _tied(leg, ties):
-                out.append(_placeholder(r, i, leg, status, previous))
+                out.append(_placeholder(r, i, leg, status, previous, state.europe_legs.get(leg.isoformat())))
         previous = r
     return out
+
+
+def learn(state: State, rows: Iterable, rounds: Iterable[Round] | None = None) -> None:
+    """Keep what the fixtures page says of legs whose opponent isn't drawn: home or away, and kick-off.
+
+    Rows (fixtures_page.Listed) near no leg are ignored. What was learnt stays
+    when a row leaves the page: by then the real tie is listed and replaces the placeholder.
+    """
+    legs = [leg for r in _rounds(rounds) for leg in r.legs]
+    for row in rows:
+        day = row.kickoff.astimezone(config.TZ).date()
+        if (leg := next((leg for leg in legs if abs(leg - day) <= SAME_LEG), None)) is not None:
+            state.europe_legs[leg.isoformat()] = {"home": row.home, "kickoff": row.kickoff.isoformat()}
 
 
 def owners(rounds: Iterable[Round] | None = None) -> set[str]:
@@ -130,13 +146,17 @@ def _key(r: Round, i: int) -> str:
     return f"europe:{season_of(r.legs[0])}-{slug(_competition())}-{slug(r.name)}{leg}"
 
 
-def _placeholder(r: Round, i: int, leg: date, status: Status, previous: Round | None) -> Notice:
+def _placeholder(r: Round, i: int, leg: date, status: Status, previous: Round | None,
+                 listed: dict | None) -> Notice:
+    """One leg's event. `listed` is what the fixtures page said of it (europe_legs), if anything."""
     what = f"{_competition()} {r.name}"
     if len(r.legs) > 1:
         what += f", {'1st' if i == 1 else '2nd'} leg"
+        if listed:
+            what += " (at home)" if listed["home"] else " (away)"
     elif r.where:
         what += f", {r.where}"
-    start = at_london(leg, PLACEHOLDER_KICKOFF)
+    start = datetime.fromisoformat(listed["kickoff"]) if listed else at_london(leg, PLACEHOLDER_KICKOFF)
     if status == "reached":
         title = f"⚽ {what}: opponent to be drawn"
         notes = (f"A placeholder: Albion are through to the {r.name}. The draw decides the opponent and which "
@@ -147,8 +167,16 @@ def _placeholder(r: Round, i: int, leg: date, status: Status, previous: Round | 
         notes = (f"A placeholder: ALBION HAVE NOT QUALIFIED FOR THIS YET. They must first {first}. "
                  "If they do, it is replaced by the real fixture and the Saturday league game after it moves "
                  "to the Sunday; if they go out, it is removed.")
-    notes += f"\nTime shown {spoken(start).rsplit(' ', 1)[1]} until the club gives one."
-    return Notice(_key(r, i), title, start, start + MATCH_LENGTH, [], notes)
+    if listed:
+        notes += ("\nHome or away and kick-off from the club's fixtures page: "
+                  f"{config.BASE_URL}{config.FIXTURES_PATH or ''}")
+    else:
+        if len(r.legs) > 1:
+            notes += "\nHome or away: not known yet; the club's fixtures page will say once the draw is made."
+        notes += f"\nTime shown {spoken(start).rsplit(' ', 1)[1]} until the club gives one."
+    home = venues.HOME if listed and listed["home"] else None
+    return Notice(_key(r, i), title, start, start + MATCH_LENGTH, [], notes,
+                  location=home.address if home else r.where, geo=(home.lat, home.lon) if home else None)
 
 
 def european_night(competition: str, kickoff: datetime | None, thursdays: Iterable[date]) -> date | None:

@@ -86,7 +86,9 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   pending, or out (previous round over four days with no tie). Each untied leg
   of a round not out gets a placeholder (`europe:…`), "NOT YET QUALIFIED" when
   pending; a real tie replaces it and going out removes it (`europe.owners` are
-  always settled). A league game on the Friday or Saturday after a reached
+  always settled). Fixtures-page rows for a leg with no opponent yet
+  (`fixtures_page.undrawn`) tell home or away and kick-off (`state.europe_legs`,
+  via `europe.learn`), so a placeholder learns "(at home)" and the Amex itself. A league game on the Friday or Saturday after a reached
   round's Thursday shows on the Sunday at 2pm, "moved to Sunday: unconfirmed"
   (`europe.shown`); after a pending one it only gets a note. Never recorded: the
   club's real date takes over as an ordinary move. Update the rounds each season.

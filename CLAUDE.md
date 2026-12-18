@@ -81,5 +81,11 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   ahead, so it never proves a time is final. Saved ticket pages can show a
   European away game in local time (Panathinaikos, 10pm for 8pm); this corrects
   it. Tests have the page off (`conftest.py`) unless they turn it on.
+- **After Europe:** a league game on the Friday or Saturday after a European
+  Thursday is shown on the Sunday at 2pm, "moved to Sunday: unconfirmed"
+  (`europe.after_europe`). Never recorded: it is worked out from the latest
+  kick-off every time, so the club's real date takes over as an ordinary move.
+  The nights are tracked Conference/Europa ties plus `config.EUROPEAN_NIGHTS`
+  (rounds reached but not drawn yet). Update those each season.
 - Each check also rebuilds the fixture event of every tracked match it didn't
   read (`records.refresh_fixtures`), so a change in how events look reaches all.

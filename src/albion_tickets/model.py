@@ -50,6 +50,7 @@ class Match:
     postponed: bool = False  # Fixture News said so, with no new date yet
     date_confirmed: bool = True  # False for a cup draw's provisional weekend
     note: str = ""  # where the date came from, when not from the article at `url`
+    moved_for_europe: bool = False  # shown on the Sunday after a European Thursday (europe.py)
 
 
 def slug(text: str) -> str:

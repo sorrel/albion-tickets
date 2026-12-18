@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import venues
+from . import europe, venues
 from .display import day, dim, match_cells, table, title, when
 from .notices import import_due
 from .records import SEASON_TICKET, last_import
@@ -100,6 +100,7 @@ def render(state: State, now: datetime) -> str:
             groups[section_of(key, rec, state, now)].append((key, rec))
     points = state.points if state.points is not None else "?"
     blocks = []
+    nights = europe.nights(state)
     for name, sec in SECTIONS.items():
         items = sorted(groups[name], key=lambda item: sec.sort(item[1]))
         heading = title(sec.title + (f" · you have {points} points" if name == "to_come" else ""))
@@ -107,7 +108,7 @@ def render(state: State, now: datetime) -> str:
             if sec.empty:
                 blocks.append(f"{heading}\n{sec.empty}")
             continue
-        rows = [[*sec.lead(k, r), *match_cells(k, r), *sec.tail(k, r)] for k, r in items]
+        rows = [[*sec.lead(k, r), *match_cells(k, r, nights), *sec.tail(k, r)] for k, r in items]
         body = table(rows, sec.header, [sec.style(r, now) for _, r in items])
         note = sec.footnote(rows)
         blocks.append("\n".join(filter(None, [heading, body, note and dim(note)])))

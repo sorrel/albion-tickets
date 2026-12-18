@@ -5,7 +5,7 @@ Shared by the news check (run.py) and saved-page imports (importing.py).
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 
-from . import news_updates, venues
+from . import europe, news_updates, venues
 from .model import Match, Stage, Status
 from .notices import Notice, change_notices, fixture, notices_for, points_due
 from .rules import PATTERN_NOTE, Outcome, decide, pattern_note
@@ -49,7 +49,8 @@ def match_notices(state: State, m: Match, now: datetime, report: Report,
     rec.summary = summary(m, outcome.kind, outcome.opens, outcome.sold_out_stage,
                           outcome.stage.label if outcome.stage else None, outcome.pattern_note)
     report.changes.extend(described(changes, m))
-    out = [*notices_for(m, outcome, state.points, now, _dt(rec.stage_opens.get("seen")),
+    shown = europe.after_europe(m, europe.nights(state))
+    out = [*notices_for(shown, outcome, state.points, now, _dt(rec.stage_opens.get("seen")),
                         _dt(rec.first_sold_out_seen), _dt(rec.first_problem)),
            *change_notices(changes, m, now)]
     if m.key in state.have_tickets:
@@ -72,7 +73,8 @@ def fixture_only(state: State, m: Match, now: datetime, report: Report) -> list[
         kind, sold_out = "sold_out" if m.status.sold else "on_sale" if m.on_sale_now else "no_dates", m.status.sold_out_to
     state.matches[m.key].summary = summary(m, kind, None, sold_out, None) | {"source": "import"}
     report.changes.extend(described(changes, m))
-    return located(fixture(m), state, m) + change_notices(changes, m, now)
+    shown = europe.after_europe(m, europe.nights(state))
+    return located(fixture(shown), state, m) + change_notices(changes, m, now)
 
 
 def summary(m: Match, kind: str, opens: datetime | None, sold_out_stage: str | None,
@@ -115,7 +117,7 @@ def as_match(key: str, rec: MatchRecord) -> Match:
 
 def rebuild_fixture(state: State, key: str) -> list[Notice]:
     """One match's fixture event, from its record."""
-    m = as_match(key, state.matches[key])
+    m = europe.after_europe(as_match(key, state.matches[key]), europe.nights(state))
     return located(fixture(m), state, m)
 
 

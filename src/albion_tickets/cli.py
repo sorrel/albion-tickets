@@ -99,14 +99,24 @@ _show_progress = click.option("--progress/--quiet", "show_progress", default=Non
                               help="Show a status line while it runs (default: only in a terminal).")
 
 
-@click.group()
-@click.pass_context
-def cli(ctx):
+class _Spaced(click.Group):
+    """One blank line before and after everything printed, help and errors included.
+
+    Done around main(), which also prints --help, usage errors and
+    ClickExceptions, and which every exit (SystemExit included) leaves through.
+    """
+
+    def main(self, *args, **kwargs):
+        click.echo()
+        try:
+            return super().main(*args, **kwargs)
+        finally:
+            click.echo()
+
+
+@click.group(cls=_Spaced)
+def cli():
     """Reminders for Brighton & Hove Albion away and cup ticket sales."""
-    # A blank line after every command's output, so the shell prompt doesn't
-    # butt up against it. A close callback also runs when a command exits
-    # via SystemExit (as `check` does).
-    ctx.call_on_close(click.echo)
 
 
 @cli.command()

@@ -27,7 +27,7 @@ def _row(out, kickoff):
 
 def test_history_is_a_table_per_season(tmp_path, monkeypatch):
     out = _history(tmp_path, monkeypatch)
-    lines = out.splitlines()
+    lines = out.splitlines()[1:]  # after the leading blank line
     assert lines[0] == "2026–27 season · you have 184 points"
     header = next(l for l in lines if l.startswith("Kick-off"))
     for col in ["Match", "Comp", "Worth", "Tue / Wed / Thu", "Your sale", "Sold out at"]:
@@ -73,7 +73,7 @@ def test_history_one_season_or_all(tmp_path, monkeypatch):
     _history(tmp_path, monkeypatch)
     _add_old_season(tmp_path)
     one = _run("--season", "2025-26")
-    assert one.splitlines()[0] == "2025–26 season"  # your points today say nothing about last season
+    assert one.splitlines()[1] == "2025–26 season"  # your points today say nothing about last season
     assert "Leeds United (A)" in one
     assert "Tottenham" not in one
     every = _run("--all")

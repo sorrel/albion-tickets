@@ -176,3 +176,10 @@ def test_tidy_lists_then_removes_only_untracked_events(env, monkeypatch):
     assert "Hull City v Albion" in listed and "⚽" not in listed and list(cal.events) == [kept, lost]
     assert run("tidy", "--remove").exit_code == 0 and list(cal.events) == [kept]
     assert "Nothing to tidy" in run("tidy").output
+
+
+@pytest.mark.parametrize("args", [["upcoming"], ["--help"], ["check", "--help"], ["points", "-5"], ["nonsense"]])
+def test_every_output_starts_and_ends_with_one_blank_line(env, args):
+    out = CliRunner().invoke(cli_mod.cli, args).output  # stdout and stderr together
+    assert out.startswith("\n") and not out.startswith("\n\n"), repr(out[:40])
+    assert out.endswith("\n\n") and not out.endswith("\n\n\n"), repr(out[-40:])

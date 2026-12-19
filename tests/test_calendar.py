@@ -62,6 +62,7 @@ def test_mac_sends_one_batch_with_location_and_pin(tmp_path):
     assert gone == {"op": "remove", "uid": "x"}
 
 
+@pytest.mark.slow
 def test_mac_keeps_what_finished_when_a_batch_stalls(tmp_path, monkeypatch):
     monkeypatch.setattr(calendar_app, "BASE_TIMEOUT_S", 1)
     monkeypatch.setattr(calendar_app, "PER_CHANGE_S", 0)

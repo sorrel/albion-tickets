@@ -26,6 +26,7 @@ from .records import season_ticket
 from .rules import decide, sold_out_text
 from .run import run_check
 from .store import State, StateError, load, save
+from .spacing import spaced_output
 from .sync import Report, silent, untracked
 from .ticket_page import PageResult, PdfError, parse_ticket_page, pdf_text
 from .upcoming import render as render_upcoming
@@ -104,14 +105,12 @@ class _Spaced(click.Group):
 
     Done around main(), which also prints --help, usage errors and
     ClickExceptions, and which every exit (SystemExit included) leaves through.
+    In a terminal only: see spacing.py.
     """
 
     def main(self, *args, **kwargs):
-        click.echo()
-        try:
+        with spaced_output():
             return super().main(*args, **kwargs)
-        finally:
-            click.echo()
 
 
 @click.group(cls=_Spaced)

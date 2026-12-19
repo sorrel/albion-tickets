@@ -116,7 +116,7 @@ def _cli(tmp_path, monkeypatch, *args):
 
 def test_check_summary_is_a_few_lines(tmp_path, monkeypatch):
     r = _cli(tmp_path, monkeypatch, "--dry-run")
-    out = r.stdout.splitlines()[1:]  # after the leading blank line
+    out = r.stdout.splitlines()  # piped, so no blank lines around it
     assert out[0].startswith("Dry run: would add ") and "nothing written" in out[0]
     assert out[1] == "No sales for you coming up yet."
     assert len(out) <= 4

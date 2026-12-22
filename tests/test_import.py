@@ -58,6 +58,15 @@ def test_a_cup_tag_in_the_heading_names_the_competition():
     assert len(cup.stages) == 5
 
 
+def test_a_cup_tag_with_a_competition_line_too_keeps_the_ground():
+    text = ("Home Games\nSat 13 Feb\nAlbion v Leeds (FACR4)\nTICKET INFORMATION\n3:00 PM\n"
+            "Emirates FA Cup\nAmerican Express Stadium\n"
+            "On Sale Dates:\nSTHs/1901 Club Members: Tue 26 Jan, 9am\n")
+    (m,) = parse_ticket_page(text, date(2026, 12, 22), "saved page").matches
+    assert (m.opponent, m.home, m.competition) == ("Leeds United", True, "FA Cup")
+    assert m.venue == "American Express Stadium"
+
+
 def test_dedupe_leaves_ordinary_lines_alone():
     for line in ("3:00 PM", "Premier League", "Adult: £30.00", "Points allocated for this fixture: 5*"):
         assert ticket_page._dedupe(line) == line

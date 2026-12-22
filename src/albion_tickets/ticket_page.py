@@ -96,6 +96,17 @@ def _dedupe(line: str) -> str:
     return m.group(1) if m else line
 
 
+def _is_competition(line: str) -> bool:
+    """A line naming a competition ("Emirates FA Cup"), not a ground.
+
+    A ground is written "Name (Club)" and can name the cup in its brackets
+    ("Wembley Stadium (Emirates FA Cup Semi-Final)"): that stays a ground.
+    """
+    if "(" in line:
+        return False
+    return "premier league" in line.lower() or competition(line) != "Premier League"
+
+
 def canonical(opponent: str) -> str:
     return ALIASES.get(opponent.lower(), opponent)
 
@@ -130,9 +141,11 @@ def parse_ticket_page(text: str, today: date, source: str) -> PageResult:
             continue
         opponent, home = heading(block[named], "")
         opponent = canonical(opponent)
-        if tag:  # no competition line: the ground follows
+        if tag:  # the ground follows, unless a competition line comes first
             after = max(when, named)
             comp = _CUP_TAGS[tag.group(1).lower()]
+            if after + 1 < len(block) and _is_competition(block[after + 1]):
+                after += 1
         else:
             after = max(when, named) + 1
             comp = competition(block[after] if after < len(block) else "")

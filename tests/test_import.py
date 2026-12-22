@@ -35,6 +35,35 @@ def state_path(tmp_path, monkeypatch):
 
 # --- parsing --------------------------------------------------------------
 
+GLUED = (FIX / "ticket-page-away-glued.txt").read_text()
+
+
+def test_headings_repeated_with_no_space_between_still_parse():
+    # December 2026's save drew "Sat 26 DecSat 26 DecSat 26 Dec…".
+    r = parse_ticket_page(GLUED, date(2026, 12, 22), "saved page")
+    assert len(r.matches) == 12
+    assert r.skipped == []
+    spurs = next(m for m in r.matches if m.opponent == "Tottenham Hotspur")
+    assert (spurs.home, spurs.competition) == (False, "Premier League")
+    assert spurs.kickoff == datetime(2026, 12, 29, 19, 30, tzinfo=TZ)
+
+
+def test_a_cup_tag_in_the_heading_names_the_competition():
+    # "Fulham v Albion (FACR3)" has no competition line: the ground follows.
+    r = parse_ticket_page(GLUED, date(2026, 12, 22), "saved page")
+    cup = next(m for m in r.matches if m.kickoff.date() == date(2027, 1, 9))
+    assert (cup.opponent, cup.home, cup.competition) == ("Fulham", False, "FA Cup")
+    assert cup.key == "2026-27-fulham-a-fa-cup"
+    assert cup.venue is not None and "Craven Cottage" in str(cup.venue)
+    assert len(cup.stages) == 5
+
+
+def test_dedupe_leaves_ordinary_lines_alone():
+    for line in ("3:00 PM", "Premier League", "Adult: £30.00", "Points allocated for this fixture: 5*"):
+        assert ticket_page._dedupe(line) == line
+    assert ticket_page._dedupe("BUYBUYBUYBUY") == "BUY"
+    assert ticket_page._dedupe("Sat 9 Jan Sat 9 Jan") == "Sat 9 Jan"
+
 def test_parses_every_fixture_and_sets_the_fan_event_aside():
     r = away()
     assert len(r.matches) == 15

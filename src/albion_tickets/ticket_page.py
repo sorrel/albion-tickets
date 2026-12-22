@@ -58,6 +58,12 @@ ALIASES = {
 _DATE_LINE = re.compile(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+\d{1,2}(st|nd|rd|th)?\s+[a-z]{3,9}$", re.I)
 _TIME_LINE = re.compile(r"^\d{1,2}[:.]\d{2}\s*(am|pm)$", re.I)
 _REPEATED = re.compile(r"^(.+?)(?:\s+\1)+$")
+_GLUED = re.compile(r"^(.{3,}?)\1+$")  # "Sat 26 DecSat 26 Dec…" (December 2026's saves)
+# A cup tie's heading can carry its competition instead of a line of its own:
+# "Fulham v Albion (FACR3)", with the ground straight after.
+_CUP_TAG = re.compile(r"\s*\((FAC|EFL|CC|LC|UECL|UEL|UCL)\s*(?:R\s*\d+|QF|SF|F)?\)$", re.I)
+_CUP_TAGS = {"fac": "FA Cup", "efl": "League Cup", "cc": "League Cup", "lc": "League Cup",
+             "uecl": "UEFA Conference League", "uel": "UEFA Europa League", "ucl": "UEFA Champions League"}
 _ON_SALE = re.compile(r"^On (?:General )?Sale\b", re.I | re.M)
 _RECENT = timedelta(days=60)  # how far back a page's date may lie
 _FOOTER = re.compile(r"^Company Details\b|^©")
@@ -86,7 +92,7 @@ def pdf_text(path: Path) -> str:
 
 def _dedupe(line: str) -> str:
     line = re.sub(r"\s+", " ", line.replace("’", "'")).strip()
-    m = _REPEATED.match(line)
+    m = _REPEATED.match(line) or _GLUED.match(line)
     return m.group(1) if m else line
 
 
@@ -113,6 +119,10 @@ def parse_ticket_page(text: str, today: date, source: str) -> PageResult:
         # The heading and the time come in either order, sometimes with a
         # "TICKET INFORMATION" line between them; the competition follows both.
         top = block[1:5]
+        tag = next((_CUP_TAG.search(l) for l in top if _CUP_TAG.search(l)), None)
+        if tag:
+            block = [_CUP_TAG.sub("", l) for l in block[:5]] + block[5:]
+            top = block[1:5]
         when = next((i for i, l in enumerate(top, 1) if _TIME_LINE.match(l)), None)
         named = next((i for i, l in enumerate(top, 1) if heading(l, "") is not None), None)
         if day is None or when is None or named is None:
@@ -120,8 +130,12 @@ def parse_ticket_page(text: str, today: date, source: str) -> PageResult:
             continue
         opponent, home = heading(block[named], "")
         opponent = canonical(opponent)
-        after = max(when, named) + 1
-        comp = competition(block[after] if after < len(block) else "")
+        if tag:  # no competition line: the ground follows
+            after = max(when, named)
+            comp = _CUP_TAGS[tag.group(1).lower()]
+        else:
+            after = max(when, named) + 1
+            comp = competition(block[after] if after < len(block) else "")
         body = "\n".join(block[after + 1:])
         stages, unreadable = parse_stages(body, day, today)
         pts = re.search(r"points allocated for this fixture\s*:?\s*(\d+)", body, re.I)

@@ -54,6 +54,7 @@ SUNDAY_KICKOFF = time(14, 0)  # the usual Sunday slot, until the club says
 PLACEHOLDER_KICKOFF = time(20, 0)  # the usual UK time of a Conference League night
 MATCH_LENGTH = timedelta(hours=2)
 SAME_LEG = timedelta(days=3)  # a tie this close to a leg's date is that leg
+SAME_ROUND = timedelta(days=10)  # a home tie this close to a round's home leg is it, rearranged or swapped
 GRACE = timedelta(days=4)  # after a round ends, how long the next round's tie may take to be listed
 # The league-phase places that play a round's second leg at home (UEFA's format since 2024-25).
 SEEDED_UP_TO = {"knockout play-off": 16, "round of 16": 8, "quarter-final": 4, "semi-final": 2}
@@ -365,7 +366,8 @@ def read_page(state: State, day: date | None, stages: list[Stage], unreadable: l
         if old is not None and max(datetime.fromisoformat(old), outcome.opens) > now:
             alerts.append(moved("sale_moved", _key(r, i).split(":", 1)[1], _what(r, i, state, url), old, new,
                                 url, now))
-        info.update(your_opens=new, your_stage=outcome.stage.label, seen=now.isoformat())
+        info.update(your_opens=new, seen=now.isoformat())
+    info["your_stage"] = outcome.stage.label  # may be reworded with its time unchanged
     return alerts, problem
 
 
@@ -396,6 +398,54 @@ def sales(state: State, now: datetime, rounds: Iterable[Round] | None = None) ->
                              f"({outcome.stage.label})")
                     out.append(replace(n, title=title))
     return out
+
+
+def with_home_legs(state: State, today: date, rounds: Iterable[Round] | None = None) -> State:
+    """The state as `history` and `export` list it: with each home leg whose sale the page gave.
+
+    A tracked tie carries the sale, unless its own source gave the user's. That needs no
+    configured round, so past seasons keep theirs. Until the tie is listed the leg is a match of
+    its own, "to be drawn", while the round is possible. Worked out afresh, never recorded.
+    """
+    matches = dict(state.matches)
+    ties = _ties(state)
+    possible = {r for r, status in statuses(state, at_london(today, time(12)), rounds) if status != "out"}
+    for iso, info in state.europe_tickets.items():
+        if not info.get("your_opens"):
+            continue
+        day = date.fromisoformat(iso)
+        sale = {"stages": info["stages"], "your_stage": info["your_stage"]}
+        if tie := _home_tie_of_round(state, day):
+            key, rec = tie
+            if rec.your_sale is None:
+                matches[key] = replace(rec, summary={**rec.summary, **sale})
+        elif (found := leg_of(day, rounds)) and found[0] in possible:
+            r = found[0]
+            if (leg := _open_home_leg(state, r, day, ties)) is None:
+                continue
+            listed = state.europe_legs.get(leg.isoformat())
+            kickoff = listed["kickoff"] if listed else at_london(leg, PLACEHOLDER_KICKOFF).isoformat()
+            matches[_key(r, r.legs.index(leg) + 1).split(":", 1)[1]] = MatchRecord(
+                kickoffs=[(kickoff, info["seen"])],
+                summary={"opponent": f"{r.name[0].upper()}{r.name[1:]}, to be drawn", "home": True,
+                         "competition": config.EUROPEAN_COMPETITION, "kickoff_confirmed": False,
+                         "url": info["url"], **sale})
+    return replace(state, matches=matches)
+
+
+def _home_tie_of_round(state: State, day: date) -> tuple[str, MatchRecord] | None:
+    """The tracked home tie (key, record) nearest a home leg's day, even if rearranged or on the other leg."""
+    near = [(abs(rec.kickoff.astimezone(config.TZ).date() - day), key) for key, rec in state.matches.items()
+            if rec.summary.get("competition") in EUROPEAN and rec.home and rec.kickoff]
+    gap, key = min(near, default=(None, ""))
+    return (key, state.matches[key]) if gap is not None and gap <= SAME_ROUND else None
+
+
+def _open_home_leg(state: State, r: Round, day: date, ties: list[date]) -> date | None:
+    """The leg to list as at home: the page's, or the other if a tie or the fixtures page makes that one away."""
+    legs = sorted(r.legs, key=lambda leg: abs(leg - day))
+    return next((leg for leg in legs if not _tied(leg, ties)
+                 and state.europe_legs.get(leg.isoformat(), {}).get("home", True)), None)
 
 
 def ticketed_leg(state: State, query: str, rounds: Iterable[Round] | None = None) -> tuple[str, str] | None:

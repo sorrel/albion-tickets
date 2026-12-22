@@ -9,6 +9,7 @@ from itertools import pairwise
 import click
 
 from .display import comp, day, table, title, when
+from .europe import with_home_legs
 from .model import season_of, short_name
 from .records import SEASON_TICKET
 from .rules import sold_out_tier
@@ -20,7 +21,7 @@ HEADER = ["Kick-off", "Match", "Comp", "Worth", "Tue / Wed / Thu", "Your sale", 
 def render(state: State, season: str | None, show_all: bool, verbose: bool, today: date) -> str:
     """The chosen season (default: this one, else the latest recorded), or every season."""
     seasons = {sn: [r for r in recs if r.summary.get("kind") != SEASON_TICKET]  # sales only: no home league
-               for sn, recs in by_season(state).items()}
+               for sn, recs in by_season(with_home_legs(state, today)).items()}
     seasons = {sn: recs for sn, recs in seasons.items() if recs}
     if not seasons:
         return "No matches tracked yet: run albion check."

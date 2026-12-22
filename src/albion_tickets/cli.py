@@ -139,7 +139,7 @@ def check(dry_run, show_progress, verbose):
                 click.echo("\n".join([f"{label}:", *(f"  {item}" for item in items)]))
     if not dry_run and (state := _load()).export_dir:
         try:
-            export_history(state, config.data_dir(), Path(state.export_dir))
+            export_history(state, config.data_dir(), Path(state.export_dir), _today())
         except OSError as exc:
             report.errors.append(f"export to {state.export_dir}: {exc}")
     _errors(report)
@@ -193,7 +193,7 @@ def export(folder):
         save(state, _state_path())
     elif not state.export_dir:
         raise click.ClickException("No export folder yet: run albion export <folder> once.")
-    out = export_history(state, config.data_dir(), Path(state.export_dir))
+    out = export_history(state, config.data_dir(), Path(state.export_dir), _today())
     click.echo(f"History copied to {out}. It will be refreshed after every check.")
 
 

@@ -108,6 +108,8 @@ seasons and slugs once (`match_key`, `season_of`, `url_slug`).
   `europe.read_page` keeps them in `state.europe_tickets` (first-seen anchored,
   sale-moved alerts), and `europe.sales` rebuilds the reminder from the state
   every run (`sale:<placeholder owner>`), so a failed read loses nothing.
+  `history` and `export` list the leg too (`europe.with_home_legs`): "to be
+  drawn" before the draw, then its sale on the real tie; never recorded.
   `albion got "round of 16"` silences it. Unreadable pages become
   `check:europe-info-…`.
 - Each check also rebuilds the fixture event of every tracked match it didn't

@@ -50,7 +50,7 @@ def _checked(tmp_path, monkeypatch):
 
 def test_export_writes_state_history_csv_and_snapshots(tmp_path, monkeypatch):
     p = _checked(tmp_path, monkeypatch)
-    out = export(load(p), tmp_path / "data", tmp_path / "safe")
+    out = export(load(p), tmp_path / "data", tmp_path / "safe", NOW.date())
     assert out == tmp_path / "safe" / "albion-tickets"
     assert json.loads((out / "state.json").read_text())["points"] == 184
     rows = list(csv.DictReader((out / "history-2026-27.csv").open()))

@@ -3,9 +3,11 @@ import csv
 import json
 import shutil
 from dataclasses import asdict
+from datetime import date
 from itertools import pairwise
 from pathlib import Path
 
+from .europe import with_home_legs
 from .store import MatchRecord, State, by_season
 
 COLUMNS = ["kickoff", "opponent", "venue", "competition", "worth", "brackets", "your_stage", "your_sale",
@@ -30,7 +32,7 @@ def _row(rec: MatchRecord) -> dict[str, str]:
     }
 
 
-def export(state: State, data_dir: Path, dest: Path) -> Path:
+def export(state: State, data_dir: Path, dest: Path, today: date) -> Path:
     out = dest / "albion-tickets"
     out.mkdir(parents=True, exist_ok=True)
     raw = asdict(state)
@@ -38,7 +40,7 @@ def export(state: State, data_dir: Path, dest: Path) -> Path:
     raw["have_tickets"] = sorted(state.have_tickets)
     (out / "state.json").write_text(json.dumps(raw, indent=1, sort_keys=True))
 
-    for season, recs in by_season(state).items():
+    for season, recs in by_season(with_home_legs(state, today)).items():
         with (out / f"history-{season}.csv").open("w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=COLUMNS)
             w.writeheader()

@@ -37,6 +37,10 @@ _PROVISIONAL = re.compile(r"\b(around|weekend of|week commencing|w/c|provisional
 _PROSE_TIE = re.compile(r"\b(away|at home|home)\s+(?:to|against)\s+(.+?)(?=\s+(?:in|on|at|for|with)\b|[.,;]|$)",
                         re.I)
 _LEG = re.compile(r"\b(first|second) leg\b", re.I)
+# A following sentence that times the match just named: "That will begin at 8pm."
+_KICKS_OFF = re.compile(r"\b(kick[- ]?(?:s )?off|begins?|starts?|get under ?way)\b", re.I)
+# …unless it times something else, or gives the old time.
+_NOT_KICK_OFF = re.compile(r"\b(coverage|broadcast|programme|doors|gates|tickets?|sales?|originally|previously)\b", re.I)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 
 # A short form that names two clubs is never used on its own.
@@ -108,15 +112,30 @@ def _side(sentence: str, name: str | None = None) -> Side | None:
 
 def _when(sentence: str, published: date) -> tuple[datetime | None, bool]:
     """The last date in a sentence ("moved from Saturday 21 to Sunday 22 November"
-    names the new one last), with the time that follows it."""
+    names the new one last), with the time that follows it, or that comes before
+    it when it is the only date ("remains at 3pm on Saturday, 27 February")."""
     found = list(DATE_RE.finditer(sentence))
     for m in reversed(found):
         d = parse_day_date(m.group(0), before=None, after=published)
         if d is None:
             continue
         t, assumed = parse_time(sentence[m.end():])
+        if assumed and len(found) == 1:
+            t, assumed = parse_time(sentence[:m.start()])
         return at_london(d, t), not assumed
     return None, False
+
+
+def _time_after(parts: list[str], known: list[str], when: datetime) -> datetime | None:
+    """The kick-off on `when`'s day, if the next sentence of the paragraph gives it."""
+    if not parts:
+        return None
+    s = parts[0]
+    if (not _KICKS_OFF.search(s) or _NOT_KICK_OFF.search(s) or DATE_RE.search(s)
+            or any(_mentions(s, o) for o in known)):
+        return None
+    t, assumed = parse_time(s)
+    return None if assumed else at_london(when.date(), t)
 
 
 def sentences(text: str) -> list[str]:
@@ -128,22 +147,27 @@ def sentences(text: str) -> list[str]:
 
 def read(text: str, title: str, published: date, known: list[str]) -> FixtureNews:
     news = FixtureNews()
-    parts = sentences(text)
+    paragraphs = [sentences(line) for line in text.splitlines()]
+    parts = [s for p in paragraphs for s in p]
     if _DRAW.search(title) or _DRAW.search(text[:400]):
         news.draws = _draws(parts, title, text, published)
     drawn = {d.opponent for d in news.draws}
-    for s in parts:
-        for opponent in known:
-            name = _mentions(s, opponent)
-            if name is None or opponent in drawn:
-                continue
-            when, time_given = _when(s, published)
-            postponed = bool(_POSTPONED.search(s)) and not _NEW_DATE.search(s)
-            if when is None and not postponed:
-                if DATE_RE.search(s):  # a date we couldn't read (e.g. its weekday doesn't fit)
-                    news.unclear.append(s)
-                continue  # otherwise a mention, not news about the match
-            news.moves.append(Move(opponent, _side(s, name.group(0)), when, time_given, postponed, s))
+    for paragraph in paragraphs:
+        for i, s in enumerate(paragraph):
+            for opponent in known:
+                name = _mentions(s, opponent)
+                if name is None or opponent in drawn:
+                    continue
+                when, time_given = _when(s, published)
+                postponed = bool(_POSTPONED.search(s)) and not _NEW_DATE.search(s)
+                if when is None and not postponed:
+                    if DATE_RE.search(s):  # a date we couldn't read (e.g. its weekday doesn't fit)
+                        news.unclear.append(s)
+                    continue  # otherwise a mention, not news about the match
+                if when and not time_given and not postponed:
+                    if later := _time_after(paragraph[i + 1:], known, when):
+                        when, time_given = later, True
+                news.moves.append(Move(opponent, _side(s, name.group(0)), when, time_given, postponed, s))
     return news
 
 

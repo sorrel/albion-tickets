@@ -56,7 +56,7 @@ def _join_split_dates(lines: list[str]) -> list[str]:
 # Wording → competition, first match wins; anything else is the league.
 _COMPETITIONS = [("conference league", "UEFA Conference League"), ("europa league", "UEFA Europa League"),
                  ("champions league", "UEFA Champions League"), ("fa cup", "FA Cup"),
-                 ("carabao cup", "League Cup"), ("league cup", "League Cup")]
+                 ("carabao cup", "League Cup"), ("league cup", "League Cup"), ("efl cup", "League Cup")]
 
 
 def competition(text: str) -> str:

@@ -97,7 +97,13 @@ def _dedupe(line: str) -> str:
 
 
 def _is_competition(line: str) -> bool:
-    """A line naming a competition ("Emirates FA Cup"), not a ground."""
+    """A line naming a competition ("Emirates FA Cup"), not a ground.
+
+    A ground is written "Name (Club)" and can name the cup in its brackets
+    ("Wembley Stadium (Emirates FA Cup Semi-Final)"): that stays a ground.
+    """
+    if "(" in line:
+        return False
     return "premier league" in line.lower() or competition(line) != "Premier League"
 
 

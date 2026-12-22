@@ -67,6 +67,23 @@ def test_a_cup_tag_with_a_competition_line_too_keeps_the_ground():
     assert m.venue == "American Express Stadium"
 
 
+def test_an_efl_cup_line_is_the_competition_not_the_ground():
+    text = ("Home Games\nTue 22 Sep\n7:45 PM\nAlbion v Leeds (EFLR3)\nEFL Cup\nAmerican Express Stadium\n"
+            "On Sale Dates:\nSTHs/1901 Club Members: Tue 08 Sep, 9am\n"
+            "Wed 23 Sep\n7:45 PM\nAlbion v Wolves\nEFL Cup\nAmerican Express Stadium\n")
+    tagged, plain = parse_ticket_page(text, date(2026, 8, 1), "saved page").matches
+    assert (tagged.competition, tagged.venue) == ("League Cup", "American Express Stadium")
+    assert plain.competition == "League Cup"
+
+
+def test_a_ground_that_names_the_cup_is_still_the_ground():
+    text = ("Sun 18 Apr\n4:30 PM\nAlbion v Leeds (FACSF)\nWembley Stadium (Emirates FA Cup Semi-Final)\n"
+            "BUY\nOn Sale Dates:\nSTHs/1901 Club Members: Tue 30 Mar, 9am\n")
+    (m,) = parse_ticket_page(text, date(2027, 3, 1), "saved page").matches
+    assert m.competition == "FA Cup"
+    assert m.venue == "Wembley Stadium, Emirates FA Cup Semi-Final"
+
+
 def test_dedupe_leaves_ordinary_lines_alone():
     for line in ("3:00 PM", "Premier League", "Adult: £30.00", "Points allocated for this fixture: 5*"):
         assert ticket_page._dedupe(line) == line

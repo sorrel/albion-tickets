@@ -260,3 +260,36 @@ def test_a_tv_move_reaches_a_home_league_game_but_not_the_away_one(state_path):
     assert events[f"fixture:{home[0]}"].location.startswith("American Express Stadium")
     assert events[f"fixture:{away[0]}"].start == datetime(2027, 1, 16, 15, tzinfo=TZ)  # the away game hasn't moved
     assert events[f"fixture:{away[0]}"].location.startswith("Gtech Community Stadium")
+
+
+FEBRUARY = (
+    "Fabian Hurzeler’s side start the month by hosting Hull City, and that game will remain on Saturday, 6 February "
+    "with a 3pm kick-off.\n"
+    "Albion will now face Manchester United at Old Trafford on Tuesday, 9 February. The game will be shown live on "
+    "TNT Sports and kick-off at 8.15pm.\n"
+    "Then on Monday, 22 February, Albion will welcome Tottenham Hotspur to the Amex Stadium. That will begin at 8pm "
+    "and be shown live on Sky Sports.\n"
+    "Albion complete the month with a trip to Ipswich’s Portman Road; that fixture remains at 3pm on Saturday, "
+    "27 February."
+)
+
+
+def test_a_time_in_the_next_sentence_or_before_the_date_is_read():
+    news = read(FEBRUARY, "Albion fixture changes for February", date(2026, 12, 22),
+                ["Hull City", "Manchester United", "Tottenham Hotspur", "Ipswich Town"])
+    assert [(m.opponent, f"{m.when:%d %H:%M}", m.time_given) for m in news.moves] == [
+        ("Hull City", "06 15:00", True), ("Manchester United", "09 20:15", True),
+        ("Tottenham Hotspur", "22 20:00", True), ("Ipswich Town", "27 15:00", True)]
+
+
+@pytest.mark.parametrize("after", [
+    "It was originally due to kick off at 3pm.",
+    "Coverage on Sky Sports starts at 7pm.",
+    "Tickets go on sale at 9am.",
+    "Albion then host Hull City, with a 3pm kick-off.",
+    "\nThe game will kick-off at 8pm.",
+])
+def test_a_time_that_is_not_this_matchs_kick_off_is_left(after):
+    news = read(f"Albion will face Manchester United on Tuesday, 9 February. {after}", "Fixture changes",
+                date(2026, 12, 22), ["Manchester United", "Hull City"])
+    assert not news.moves[0].time_given

@@ -40,7 +40,9 @@ English, feature branches only.
 (`Outcome`) → `records` (match → record + notices) → `notices` → `sync` →
 `calendar_app`; `fixtures_page` corrects the records in between. `run.py` wires the check, `importing.py` saved pages; `cli.py`
 holds only commands, with `upcoming.py` and `history.py` rendering and
-`display.py` the shared table and date helpers. `model.py` defines keys,
+`display.py` the shared table and date helpers.
+`cli.py` prints through `display.echo`, never `click.echo`: it gives every date's
+weekday and time their set colours (`DAY_COLOURS`, `TIME_COLOURS`). `model.py` defines keys,
 seasons and slugs once (`match_key`, `season_of`, `url_slug`).
 
 - **Calendar:** `calendar.js` (EventKit via `osascript`) takes one batch per

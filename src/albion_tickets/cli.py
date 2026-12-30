@@ -15,7 +15,7 @@ import click
 from . import config, europe, news_updates
 from .calendar_app import CalendarError, Change, MacCalendar
 from .calendar_app import remove as remove_event
-from .display import dim, table, title, when
+from .display import dim, echo, table, title, when
 from .export import export as export_history
 from .fetch import polite_fetcher
 from .history import render as render_history
@@ -92,7 +92,7 @@ def _calendar_line(report: Report, dry_run: bool) -> str:
 
 def _errors(report: Report) -> None:
     for err in report.errors:
-        click.echo(f"Error: {err}", err=True)
+        echo(f"Error: {err}", err=True)
 
 
 _dry_run = click.option("--dry-run", is_flag=True, help="Show what would change; touch nothing.")
@@ -127,16 +127,16 @@ def check(dry_run, show_progress, verbose):
     with _progress(show_progress) as progress:
         report = run_check(make_calendar(), make_fetcher(), _state_path(), _now(), dry_run,
                            progress)
-    click.echo(_calendar_line(report, dry_run))
-    click.echo(f"Next sale: {report.next_sale}" if report.next_sale else "No sales for you coming up yet.")
+    echo(_calendar_line(report, dry_run))
+    echo(f"Next sale: {report.next_sale}" if report.next_sale else "No sales for you coming up yet.")
     for change in report.changes:
-        click.echo(f"⚠️ {change}")
+        echo(f"⚠️ {change}")
     for what in report.needs_look:
-        click.echo(f"Needs a look: {what}")
+        echo(f"Needs a look: {what}")
     if verbose:
         for label, items in (("Add", report.created), ("Update", report.updated), ("Remove", report.removed)):
             if items:
-                click.echo("\n".join([f"{label}:", *(f"  {item}" for item in items)]))
+                echo("\n".join([f"{label}:", *(f"  {item}" for item in items)]))
     if not dry_run and (state := _load()).export_dir:
         try:
             export_history(state, config.data_dir(), Path(state.export_dir), _today())
@@ -153,13 +153,13 @@ def points(n):
     state = _load()
     state.points = n
     save(state, _state_path())
-    click.echo(f"Points set to {n}.")
+    echo(f"Points set to {n}.")
 
 
 @cli.command()
 def upcoming():
     """Matches to come: tickets you have, sales to come, and what has sold out."""
-    click.echo(render_upcoming(_load(), _now()))
+    echo(render_upcoming(_load(), _now()))
 
 
 @cli.command()
@@ -168,7 +168,7 @@ def upcoming():
 @click.option("-v", "--verbose", is_flag=True, help="Also list every sale stage for each match.")
 def history(season, show_all, verbose):
     """Tracked matches by season: kick-off, worth, points brackets, your sale, sell-out."""
-    click.echo(render_history(_load(), season, show_all, verbose, _today()))
+    echo(render_history(_load(), season, show_all, verbose, _today()))
 
 
 @cli.command()
@@ -180,7 +180,7 @@ def dismiss(key):
         raise click.ClickException(f"No such 'check this' reminder: {key}")
     state.dismissed.add(key)
     save(state, _state_path())
-    click.echo(f"Dismissed {key}. It goes from the calendar at the next check.")
+    echo(f"Dismissed {key}. It goes from the calendar at the next check.")
 
 
 @cli.command()
@@ -194,7 +194,7 @@ def export(folder):
     elif not state.export_dir:
         raise click.ClickException("No export folder yet: run albion export <folder> once.")
     out = export_history(state, config.data_dir(), Path(state.export_dir), _today())
-    click.echo(f"History copied to {out}. It will be refreshed after every check.")
+    echo(f"History copied to {out}. It will be refreshed after every check.")
 
 
 @cli.command()
@@ -208,7 +208,7 @@ def add(url):
     state.articles.setdefault(url, {"title": url.removeprefix(prefix), "published": _today().isoformat(),
                                     "matches": []})
     save(state, _state_path())
-    click.echo("Added. It will be read at the next check.")
+    echo("Added. It will be read at the next check.")
 
 
 @cli.command()
@@ -223,18 +223,18 @@ def tidy(remove):
     state, cal = _load(), make_calendar()
     lost = untracked(cal, state, _now())
     if not lost:
-        click.echo("Nothing to tidy: every event in the calendar is tracked.")
+        echo("Nothing to tidy: every event in the calendar is tracked.")
         return
-    click.echo(title(f"{'Removing' if remove else 'Not tracked'} · {_plural(len(lost), 'event')}"))
-    click.echo(table([[when(e.start), e.title] for e in sorted(lost, key=lambda e: e.start)], ["Starts", "Event"]))
+    echo(title(f"{'Removing' if remove else 'Not tracked'} · {_plural(len(lost), 'event')}"))
+    echo(table([[when(e.start), e.title] for e in sorted(lost, key=lambda e: e.start)], ["Starts", "Event"]))
     if not remove:
-        click.echo(dim("Run albion tidy --remove to delete them."))
+        echo(dim("Run albion tidy --remove to delete them."))
         return
     failed = [f"{e.title}: {r}" for e, r in zip(lost, cal.apply([Change(e.uid) for e in lost]), strict=True)
               if isinstance(r, CalendarError)]
     for f in failed:
-        click.echo(f"Error: calendar: {f}", err=True)
-    click.echo(f"Removed {_plural(len(lost) - len(failed), 'event')}.")
+        echo(f"Error: calendar: {f}", err=True)
+    echo(f"Removed {_plural(len(lost) - len(failed), 'event')}.")
     raise SystemExit(1 if failed else 0)
 
 
@@ -267,18 +267,18 @@ def import_(files, dry_run, show_progress):
     state = _load()
     imported = sorted((m for page in pages for m in page.matches if m.key in report.imported),
                       key=lambda m: m.kickoff.isoformat() if m.kickoff else "")
-    click.echo(title(f"{'Would import' if dry_run else 'Imported'} · {_plural(len(imported), 'match', 'matches')}"))
+    echo(title(f"{'Would import' if dry_run else 'Imported'} · {_plural(len(imported), 'match', 'matches')}"))
     if imported:
-        click.echo(table([_imported_row(m, state, now) for m in imported], ["Your sale", "Match", "Kick-off", "Note"]))
+        echo(table([_imported_row(m, state, now) for m in imported], ["Your sale", "Match", "Kick-off", "Note"]))
     if report.skipped:
-        click.echo("\n" + click.style("Left alone", bold=True))
+        echo("\n" + click.style("Left alone", bold=True))
         for item in report.skipped:
             what, _, why = item.rpartition(": ") if ": " in item else (item, "", "")
-            click.echo(f"  {what}  {dim(why)}")
-    click.echo("\n" + _calendar_line(report, dry_run))
+            echo(f"  {what}  {dim(why)}")
+    echo("\n" + _calendar_line(report, dry_run))
     if report.next_sale:
-        click.echo(f"Next sale: {report.next_sale}")
-    click.echo(dim("Sale days are predicted until the club announces points brackets; "
+        echo(f"Next sale: {report.next_sale}")
+    echo(dim("Sale days are predicted until the club announces points brackets; "
                    "albion check takes over once it publishes the match's ticket news."))
     raise SystemExit(1 if report.errors else 0)
 
@@ -351,7 +351,7 @@ def got(match, undo):
     if undo:
         state.have_tickets.discard(key)
         save(state, _state_path())
-        click.echo(f"{name}: no longer marked as having tickets. Reminders return at the next albion check.")
+        echo(f"{name}: no longer marked as having tickets. Reminders return at the next albion check.")
         return
     state.have_tickets.add(key)
     cal = make_calendar()
@@ -365,9 +365,9 @@ def got(match, undo):
         del state.events[ev_key]
         removed += 1
     save(state, _state_path())
-    click.echo(f"{name}: marked as having tickets."
+    echo(f"{name}: marked as having tickets."
                + (f" Removed {_plural(removed, 'reminder')}." if removed else ""))
     for f in failed:
-        click.echo(f"Error: calendar: {f}", err=True)
+        echo(f"Error: calendar: {f}", err=True)
     if failed:
         raise SystemExit(1)
